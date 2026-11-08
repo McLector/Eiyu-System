@@ -1,5 +1,7 @@
 # Eiyu evolution roadmap — brainstorming draft
 
+> **Superseded on 2026-11-09 by `docs/plans/2026-11-09-eiyu-pre-launch-roadmap.md`.** S01–S03 below are done. The S04–S14 slices, order and gates are replaced there. The October product decisions on skills (XP, curve, tiers, layout) still stand where the new roadmap cites them.
+
 Date: 2026-10-11 (Asia/Manila).
 Status: proposed roadmap for review; not an approved implementation specification.
 Scope: shared backend/domain logic, React/Vite web, Expo SDK 54 mobile.
