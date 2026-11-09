@@ -138,6 +138,8 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
   const lifecycleRequests = useRef(new Map<string, Promise<void>>());
   const reorderQueues = useRef(new Map<string, Promise<void>>());
   const deletedHabitIds = useRef(new Set<string>());
+  /** Counter taps still waiting on the server, per account and habit (see adjustProgress). */
+  const progressFlights = useRef(new Map<string, { inflight: number; issued: number; bestSeq: number; bestCount: number | null; overlapped: boolean }>());
   const stageRequests = useRef(new Set<string>());
   const activeUserId = useRef(userId);
   const creationIds = useRef(new Map<string, string>());
@@ -344,38 +346,58 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * Slice 5: bump a quantity habit's today progress by `delta`, clamped
-   * server-side. Optimistic locally, then reconciled to the RPC's returned
-   * count — a rapid string of taps produces overlapping in-flight calls,
-   * and whichever response lands last should win, not whichever request
-   * was issued last.
+   * Bump a quantity habit's today progress by `delta`, clamped. Optimistic locally, then reconciled to the count the
+   * server returns. Taps can overlap, and their answers can arrive in any order, so while any tap for the habit is still
+   * in flight no answer is written over the optimistic count (an earlier tap's answer would drop the later taps), and
+   * once the last one settles the highest answer wins. If taps overlapped, the board is then re-read, because the server
+   * may have applied them in a different order than they were answered.
    */
   const adjustProgress = useCallback(
     (id: string, delta: number) => {
-      const quest = quests.find(q => q.id === id);
-      if (!quest || !userId || quest.targetCount == null) return;
-      let gate: ReturnType<typeof authorize>;
-      try { gate = authorize('habit', [quest]); } catch (err) { setQuestActionError(formatError(err)); return; }
-      const { expected, targets } = gate;
-      const target = quest.targetCount;
+      if (!userId) return;
       const key = habitsTodayKey(userId);
+      // The count on the board right now, not the one this render was built with: two taps can land before a re-render.
+      const quest = qc.getQueryData<Quest[]>(key)?.find(q => q.id === id) ?? quests.find(q => q.id === id);
+      if (!quest || quest.targetCount == null) return;
+      const target = quest.targetCount;
       const prevProgress = quest.progressCount;
       const prevCompleted = quest.completed;
       const optimisticNew = Math.max(0, Math.min(target, prevProgress + delta));
+      if (optimisticNew === prevProgress) return;
+      let gate: ReturnType<typeof authorize>;
+      try { gate = authorize('habit', [quest]); } catch (err) { setQuestActionError(formatError(err)); return; }
+      const { expected, targets } = gate;
       qc.setQueryData<Quest[]>(key, qs =>
         qs?.map(q => (q.id === id ? { ...q, progressCount: optimisticNew, completed: optimisticNew >= target } : q))
       );
+      const flightKey = `${userId}:${id}`;
+      const flight = progressFlights.current.get(flightKey) ?? { inflight: 0, issued: 0, bestSeq: 0, bestCount: null, overlapped: false };
+      progressFlights.current.set(flightKey, flight);
+      if (flight.inflight > 0) flight.overlapped = true;
+      flight.inflight += 1;
+      const seq = ++flight.issued;
+      const settle = (): boolean => {
+        flight.inflight -= 1;
+        if (flight.inflight > 0) return false;
+        progressFlights.current.delete(flightKey);
+        return true;
+      };
       incrementHabitProgress(
         id,
         accountDateKey(new Date(), profile?.timeZone ?? deviceTimeZone()),
-        delta,
+        optimisticNew - prevProgress,
         expected,
         targets
       )
         .then(async serverCount => {
-          qc.setQueryData<Quest[]>(key, qs =>
-            qs?.map(q => (q.id === id ? { ...q, progressCount: serverCount, completed: serverCount >= target } : q))
-          );
+          if (seq > flight.bestSeq) { flight.bestSeq = seq; flight.bestCount = serverCount; }
+          if (settle()) {
+            const count = flight.bestCount ?? serverCount;
+            qc.setQueryData<Quest[]>(key, qs =>
+              qs?.map(q => (q.id === id ? { ...q, progressCount: count, completed: count >= target } : q))
+            );
+            if (flight.overlapped) void qc.invalidateQueries({ queryKey: key });
+          }
           await Promise.all([
             qc.invalidateQueries({ queryKey: ['stats', userId] }),
             qc.invalidateQueries({ queryKey: ['monthHistory', userId] }),
@@ -384,9 +406,16 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
           setQuestActionError(null);
         })
         .catch(err => {
-          qc.setQueryData<Quest[]>(key, qs =>
-            qs?.map(q => (q.id === id ? { ...q, progressCount: prevProgress, completed: prevCompleted } : q))
-          );
+          if (settle()) {
+            if (flight.overlapped) {
+              // Some taps landed and some did not: the server knows the real count.
+              void qc.invalidateQueries({ queryKey: key });
+            } else {
+              qc.setQueryData<Quest[]>(key, qs =>
+                qs?.map(q => (q.id === id ? { ...q, progressCount: prevProgress, completed: prevCompleted } : q))
+              );
+            }
+          }
           const shown = afterRefusal(err);
           if (activeUserId.current === userId) setQuestActionError(formatError(shown));
         });
