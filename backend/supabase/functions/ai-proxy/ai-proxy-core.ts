@@ -61,7 +61,7 @@ export type AiProxyDependencies = {
 };
 
 const MAX_NAME_CODE_POINTS = 200;
-const MAX_WEEKLY_INPUT_BYTES = 24_000;
+const MAX_WEEKLY_INPUT_BYTES = 40_000;
 const MAX_REQUEST_BODY_BYTES = 32_000;
 const REFUND_TIMEOUT_MS = 3_000;
 
@@ -190,15 +190,37 @@ const TRACKER_PERMISSION_REQUIRED = 'Your custom quests need permission before t
 const STATS_KEYS = ['STR', 'INT', 'DEX', 'WIS', 'CHA'];
 
 // Server-built weekly evidence. Anything unexpected is unavailable, never repaired or truncated.
-function canonicalWeekInput(value: unknown): { habits: Record<string, unknown>[]; statTotals: Record<string, number> } | 'invalid' | null {
-  if (!isPlainObject(value) || Object.keys(value).length !== 2 || !Array.isArray(value.habits) || !isPlainObject(value.statTotals)) return null;
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const QUEST_TYPES = ['habit', 'one_time', 'backlog'];
+const HABIT_KEYS = ['name', 'stat', 'fullCount', 'easyCount', 'type', 'dueDays', 'doneOnDue', 'doneOffDue', 'dueOn', 'missedOn'];
+
+function isCount(value: unknown): boolean {
+  return Number.isSafeInteger(value) && Number(value) >= 0;
+}
+
+// A list of distinct weekday names, in week order.
+function isWeekdayList(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length > 7 || !value.every(day => typeof day === 'string' && WEEKDAYS.includes(day))) return false;
+  const positions = value.map(day => WEEKDAYS.indexOf(day as string));
+  return positions.every((position, index) => index === 0 || position > positions[index - 1]);
+}
+
+function isCanonicalHabit(item: unknown): boolean {
+  if (!isPlainObject(item) || Object.keys(item).length !== HABIT_KEYS.length || HABIT_KEYS.some(key => !(key in item))) return false;
+  if (typeof item.name !== 'string' || typeof item.stat !== 'string' || !STATS_KEYS.includes(item.stat)) return false;
+  if (!isCount(item.fullCount) || !isCount(item.easyCount) || !isCount(item.doneOnDue) || !isCount(item.doneOffDue)) return false;
+  if (typeof item.type !== 'string' || !QUEST_TYPES.includes(item.type)) return false;
+  if (!isCount(item.dueDays) || Number(item.dueDays) > 7 || !isWeekdayList(item.dueOn) || item.dueOn.length !== item.dueDays) return false;
+  return isWeekdayList(item.missedOn) && item.missedOn.every(day => (item.dueOn as string[]).includes(day));
+}
+
+function canonicalWeekInput(value: unknown): { habits: Record<string, unknown>[]; statTotals: Record<string, number>; daysSoFar: number } | 'invalid' | null {
+  if (!isPlainObject(value) || Object.keys(value).length !== 3 || !Array.isArray(value.habits) || !isPlainObject(value.statTotals)) return null;
+  if (!Number.isSafeInteger(value.daysSoFar) || Number(value.daysSoFar) < 1 || Number(value.daysSoFar) > 7) return null;
   const totals = value.statTotals;
   if (Object.keys(totals).length !== STATS_KEYS.length || STATS_KEYS.some(key => !Number.isSafeInteger(totals[key]) || (totals[key] as number) < 0)) return null;
-  if (!value.habits.every(item => isPlainObject(item) && Object.keys(item).length === 4
-    && typeof item.name === 'string' && typeof item.stat === 'string' && STATS_KEYS.includes(item.stat)
-    && Number.isSafeInteger(item.fullCount) && Number(item.fullCount) >= 0
-    && Number.isSafeInteger(item.easyCount) && Number(item.easyCount) >= 0)) return null;
-  const input = { habits: value.habits as Record<string, unknown>[], statTotals: totals as Record<string, number> };
+  if (!value.habits.every(isCanonicalHabit)) return null;
+  const input = { habits: value.habits as Record<string, unknown>[], statTotals: totals as Record<string, number>, daysSoFar: value.daysSoFar as number };
   if (input.habits.length > 100 || new TextEncoder().encode(JSON.stringify({ action: 'weekly-summary', weekStart: '0000-00-00', ...input })).byteLength > MAX_WEEKLY_INPUT_BYTES) return 'invalid';
   return input;
 }
@@ -396,7 +418,7 @@ export function createAiProxyHandler(dependencies: AiProxyDependencies): (reques
         const input = canonicalWeekInput(inputData);
         if (input === 'invalid') return json({ error: 'Request payload is invalid.' }, 400, cors);
         if (!input) return unavailableResponse(cors);
-        generationPayload = { action: 'weekly-summary', weekStart: payload.weekStart, habits: input.habits, statTotals: input.statTotals };
+        generationPayload = { action: 'weekly-summary', weekStart: payload.weekStart, habits: input.habits, statTotals: input.statTotals, daysSoFar: input.daysSoFar };
       }
 
       let begin: unknown;

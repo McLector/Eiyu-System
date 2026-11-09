@@ -88,7 +88,8 @@ const easy: AiPayload = { action: 'easy-versions', habitName: 'Run five kilometr
 const weekly: AiPayload = {
   action: 'weekly-summary',
   weekStart: '2026-10-05',
-  habits: [{ name: 'Run', stat: 'STR', fullCount: 3, easyCount: 1 }],
+  daysSoFar: 5,
+  habits: [{ name: 'Run', stat: 'STR', fullCount: 3, easyCount: 1, type: 'habit', dueDays: 4, doneOnDue: 4, doneOffDue: 0, dueOn: ['Mon', 'Tue', 'Wed', 'Thu'], missedOn: [] }],
   statTotals: { STR: 4 },
 };
 

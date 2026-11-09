@@ -9,7 +9,7 @@ export function admittedFixtureData(data: unknown,args: Record<string,unknown>):
 }
 // Narrow synthetic server input: only this one RPC name is answered, so unknown
 // RPCs still fail in each test's own fake client.
-export const canonicalWeekFixture={habits:[],statTotals:{STR:0,INT:0,DEX:0,WIS:0,CHA:0}};
+export const canonicalWeekFixture={habits:[],statTotals:{STR:0,INT:0,DEX:0,WIS:0,CHA:0},daysSoFar:1};
 export function withCanonicalWeekInput(dependencies: AiProxyDependencies): AiProxyDependencies {
   return {...dependencies,createServiceClient:(signal)=>{
     const client=dependencies.createServiceClient(signal);
