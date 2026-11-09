@@ -90,7 +90,7 @@ grant usage on schema extensions to supabase_auth_admin;
 set local role supabase_auth_admin;
 insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data,created_at) values
  ('e3600000-0000-4000-8000-0000000000c1','export-c@example.invalid','{"provider":"email","providers":["email"]}',
-  '{"display_name":"Export synthetic C","time_zone":"UTC","terms":{"version":"2026-11-08-terms-v2"}}',now()),
+  '{"display_name":"Export synthetic C","time_zone":"UTC","terms":{"version":"2026-11-09-terms-v3"}}',now()),
  ('e3600000-0000-4000-8000-0000000000c2','export-d@example.invalid','{"provider":"google","providers":["google"]}',
   '{"iss":"https://accounts.google.com","sub":"synthetic-sub-4","email":"export-d@example.invalid","email_verified":true,"name":"Export synthetic D","full_name":"Export synthetic D","avatar_url":"https://example.invalid/d.png","picture":"https://example.invalid/d.png","provider_id":"synthetic-sub-4"}',now());
 reset role;
@@ -111,7 +111,7 @@ select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.export_
 select is(pg_temp.export_c()->'account'->'signup'->>'displayName','Export synthetic C','and the name is the one the person gave');
 select is(jsonb_array_length(pg_temp.export_c()->'sections'->'private.terms_acceptance'),1,'the Terms row is exported');
 select is((select array_agg(k order by k) from jsonb_object_keys(pg_temp.export_c()->'sections'->'private.terms_acceptance'->0) k),array['accepted_at','user_id','version'],'with exactly user_id, version and accepted_at');
-select is(pg_temp.export_c()->'sections'->'private.terms_acceptance'->0->>'version','2026-11-08-terms-v2','and the version the person accepted');
+select is(pg_temp.export_c()->'sections'->'private.terms_acceptance'->0->>'version','2026-11-09-terms-v3','and the version the person accepted');
 select ok(pg_temp.export_c()::text not like '%FOREIGN_TERMS_SENTINEL%','another account''s Terms row is not disclosed');
 select lives_ok($$select pg_temp.export_d()$$,'a Google account (name, picture and provider keys in its metadata) exports');
 select is(pg_temp.export_d()->'account'->'signup'->>'displayName',null,'and its signup name is whatever the person chose in the app, not Google''s');
@@ -121,11 +121,11 @@ select ok(pg_temp.export_d()::text not like '%Export synthetic D%' and pg_temp.e
 -- Anything else stays a stop-for-review, never a silent omission.
 update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":"yes"}' where id='e3600000-0000-4000-8000-0000000000c1';
 select throws_ok($$select pg_temp.export_c()$$,'EX003',null,'Terms metadata that is not an object stops for review');
-update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":{"version":"2026-11-08-terms-v2","extra":1}}' where id='e3600000-0000-4000-8000-0000000000c1';
+update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":{"version":"2026-11-09-terms-v3","extra":1}}' where id='e3600000-0000-4000-8000-0000000000c1';
 select throws_ok($$select pg_temp.export_c()$$,'EX003',null,'Terms metadata with an extra key stops for review');
 update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":{"version":5}}' where id='e3600000-0000-4000-8000-0000000000c1';
 select throws_ok($$select pg_temp.export_c()$$,'EX003',null,'a Terms version that is not text stops for review');
-update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":{"version":"2026-11-08-terms-v2"}}' where id='e3600000-0000-4000-8000-0000000000c1';
+update auth.users set raw_user_meta_data=raw_user_meta_data||'{"terms":{"version":"2026-11-09-terms-v3"}}' where id='e3600000-0000-4000-8000-0000000000c1';
 select lives_ok($$select pg_temp.export_c()$$,'valid Terms metadata is accepted again');
 -- The sign-up strip trigger keeps these keys out of new writes, so a row that still has them is one that predates it.
 -- The trigger is switched off to write such a row, and the snapshot has to stop for review rather than leave it out.

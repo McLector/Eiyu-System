@@ -24,7 +24,7 @@ update private.mailbox_state set verified_version=version,verified_at=now()
 -- 066: the "I'm 18 or older" box replaces the birthday. Accounts 003, 004 and 006 have not ticked it.
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version)
  select id,id::text not in ('d3300000-0000-4000-8000-000000000003','d3300000-0000-4000-8000-000000000004','d3300000-0000-4000-8000-000000000006'),
-  '2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2 from auth.users where id::text like 'd3300000-%';
+  '2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2 from auth.users where id::text like 'd3300000-%';
 create function pg_temp.admit(r uuid default 'd3300000-0000-4000-8000-000000000101',e uuid default 'd3300000-0000-4000-8000-000000000201',v integer default 1)
 returns jsonb language sql as $$select public.ai_admit_execution('d3300000-0000-4000-8000-000000000001','weekly-summary',r,date_trunc('week',current_date)::date,e,v)$$;
 create function pg_temp.admit_user(u uuid) returns jsonb language sql as $$select public.ai_admit_execution(u,'weekly-summary',u,date_trunc('week',current_date)::date,u,1)$$;

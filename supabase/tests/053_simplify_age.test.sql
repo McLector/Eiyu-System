@@ -33,13 +33,13 @@ insert into private.account_age(user_id,birth_date) values
  on conflict(user_id) do nothing;
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version) values
  ('da270000-0000-4000-8000-000000000001',true,'2026-10-20-age-v1',true,'2026-10-20-weekly-debrief-v1',2),
- ('da270000-0000-4000-8000-000000000007',false,null,true,'2026-11-08-weekly-debrief-v2',1),
+ ('da270000-0000-4000-8000-000000000007',false,null,true,'2026-11-09-ai-notice-v3',1),
  ('da270000-0000-4000-8000-000000000008',true,'2026-11-08-adult-v1',false,null,1),
  ('da270000-0000-4000-8000-000000000009',true,'2026-11-08-adult-v1',true,'2026-10-20-weekly-debrief-v1',2);
 create function pg_temp.consent(purpose text,granted boolean,notice text default null) returns jsonb
 language plpgsql as $$declare s jsonb:=public.get_processing_access(); begin
  return public.set_processing_consent(purpose,granted,
-  coalesce(notice,case when purpose='age-screening' then '2026-11-08-adult-v1' else '2026-11-08-weekly-debrief-v2' end),
+  coalesce(notice,case when purpose='age-screening' then '2026-11-08-adult-v1' else '2026-11-09-ai-notice-v3' end),
   (s->>'userId')::uuid,(s->>'ageVersion')::integer,(s->>'consentVersion')::integer,
   (s->>'authorityVersion')::integer,(s->>'mailboxVersion')::integer);
 end;$$;
@@ -113,8 +113,8 @@ select is(pg_temp.consent('weekly-debrief',true)->>'canGenerateDebrief','true','
 select is(public.get_processing_access()->>'aiConsent','true','aiConsent is true');
 select is(public.get_processing_access()->>'consentVersion','2','each change advanced the revision once');
 select is(pg_temp.consent('weekly-debrief',true)->>'consentVersion','2','repeating the same choice is idempotent');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','da270000-0000-4000-8000-000000000002',1,1,0,1)$$,'EP002',null,'a stale revision is refused');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','da270000-0000-4000-8000-000000000006',1,2,0,1)$$,'42501',null,'a call naming another account is refused');
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','da270000-0000-4000-8000-000000000002',1,1,0,1)$$,'EP002',null,'a stale revision is refused');
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','da270000-0000-4000-8000-000000000006',1,2,0,1)$$,'42501',null,'a call naming another account is refused');
 select is(pg_temp.consent('age-screening',false)->>'canGenerateDebrief','false','unticking the adult box turns the review off');
 select is(public.get_processing_access()->>'aiConsent','true','and leaves the AI agreement as it was');
 select is(public.get_processing_access()->>'canReadDebrief','false','and closes saved reviews');
@@ -138,14 +138,14 @@ select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000004'
 select is(pg_temp.consent('age-screening',true)->>'canReadDebrief','false','adult box but no verified mailbox cannot read reviews');
 reset role;
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version)
- values('da270000-0000-4000-8000-000000000006',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2);
+ values('da270000-0000-4000-8000-000000000006',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2);
 set local role authenticated;
 select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000006',true);
 select is(public.get_processing_access()->>'canGenerateDebrief','false','adult box and AI agreement but no verified mailbox: off');
 select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000009',true);
 select is(public.get_processing_access()->>'canGenerateDebrief','false','adult box with a stale AI notice: off');
 reset role;
-update private.processing_consent set ai_notice='2026-11-08-weekly-debrief-v2' where user_id='da270000-0000-4000-8000-000000000009';
+update private.processing_consent set ai_notice='2026-11-09-ai-notice-v3' where user_id='da270000-0000-4000-8000-000000000009';
 set local role authenticated;
 select is(public.get_processing_access()->>'canGenerateDebrief','true','all three present (mailbox verified, adult box, current AI agreement): on');
 reset role;
@@ -158,7 +158,7 @@ select throws_ok($$select private.require_debrief_generation('da270000-0000-4000
 grant usage on schema extensions to supabase_auth_admin;
 set local role supabase_auth_admin;
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
- ('da270000-0000-4000-8000-000000000101','simple-signup@example.invalid','{"display_name":"New","terms":{"version":"2026-11-08-terms-v2"}}')$$,'sign-up with the Terms metadata succeeds');
+ ('da270000-0000-4000-8000-000000000101','simple-signup@example.invalid','{"display_name":"New","terms":{"version":"2026-11-09-terms-v3"}}')$$,'sign-up with the Terms metadata succeeds');
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
  ('da270000-0000-4000-8000-000000000102','simple-nometa@example.invalid','{}')$$,'sign-up with no metadata still succeeds');
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data,raw_app_meta_data) values
@@ -172,7 +172,7 @@ select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
  ('da270000-0000-4000-8000-000000000107','simple-oldflow@example.invalid','{"birth_date":"2000-01-01","processing_consent":{"age_screening":{"granted":true,"notice_version":"2026-10-20-age-v1"}}}')$$,'an old client sending the October consent metadata is not refused');
 reset role;
-select is((select version from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000101'),'2026-11-08-terms-v2','the sent Terms version is recorded');
+select is((select version from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000101'),'2026-11-09-terms-v3','the sent Terms version is recorded');
 select ok((select accepted_at is not null from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000101'),'with a timestamp');
 select is((select count(*)::integer from private.terms_acceptance where user_id in ('da270000-0000-4000-8000-000000000102','da270000-0000-4000-8000-000000000103','da270000-0000-4000-8000-000000000104','da270000-0000-4000-8000-000000000105','da270000-0000-4000-8000-000000000106','da270000-0000-4000-8000-000000000107')),0,'no Terms row for missing, malformed or wrong-version metadata');
 select is((select count(*)::integer from private.processing_consent where user_id::text like 'da270000-0000-4000-8000-0000000001%'),0,'sign-up no longer records any consent row');
@@ -188,13 +188,13 @@ select throws_ok($$select public.accept_terms('2026-10-20-terms-v1')$$,'22023',n
 select throws_ok($$select public.accept_terms('')$$,'22023',null,'an empty version is refused');
 select throws_ok($$select public.accept_terms(null)$$,'22023',null,'a null version is refused');
 select is(public.get_terms_status()->>'accepted','false','refusals recorded nothing');
-select is(public.accept_terms('2026-11-08-terms-v2')->>'accepted','true','accepting records the Terms');
-select is(public.get_terms_status()->>'version','2026-11-08-terms-v2','and the status shows the version');
+select is(public.accept_terms('2026-11-09-terms-v3')->>'accepted','true','accepting records the Terms');
+select is(public.get_terms_status()->>'version','2026-11-09-terms-v3','and the status shows the version');
 reset role;
 create temp table first_accept as select accepted_at from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000005';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000005',true);
-select is(public.accept_terms('2026-11-08-terms-v2')->>'accepted','true','a second acceptance succeeds');
+select is(public.accept_terms('2026-11-09-terms-v3')->>'accepted','true','a second acceptance succeeds');
 reset role;
 select is((select accepted_at from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000005'),(select accepted_at from first_accept),'and keeps the first timestamp');
 select is((select count(*)::integer from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000005'),1,'and keeps one row');
@@ -203,20 +203,20 @@ select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000006'
 select is(public.get_terms_status()->>'accepted','false','another account is not affected by that acceptance');
 set local role anon;
 select set_config('request.jwt.claim.sub','',true);
-select throws_ok($$select public.accept_terms('2026-11-08-terms-v2')$$,'42501',null,'anonymous accept is refused');
+select throws_ok($$select public.accept_terms('2026-11-09-terms-v3')$$,'42501',null,'anonymous accept is refused');
 select throws_ok($$select public.get_terms_status()$$,'42501',null,'anonymous status is refused');
 reset role;
 -- A signed-in session whose claim names no account (a role switch with no sub) is refused too.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','',true);
-select throws_ok($$select public.accept_terms('2026-11-08-terms-v2')$$,'42501',null,'a signed-in role with no account is refused');
+select throws_ok($$select public.accept_terms('2026-11-09-terms-v3')$$,'42501',null,'a signed-in role with no account is refused');
 reset role;
 -- An account that already accepted the earlier Terms moves to the new version when it accepts them again.
 insert into private.terms_acceptance(user_id,version,accepted_at) values('da270000-0000-4000-8000-000000000006','2026-10-20-terms-v1',now()-interval '30 days');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','da270000-0000-4000-8000-000000000006',true);
 select is(public.get_terms_status()->>'version','2026-10-20-terms-v1','an earlier acceptance is reported as it was stored');
-select is(public.accept_terms('2026-11-08-terms-v2')->>'version','2026-11-08-terms-v2','accepting the new Terms moves the row to the new version');
+select is(public.accept_terms('2026-11-09-terms-v3')->>'version','2026-11-09-terms-v3','accepting the new Terms moves the row to the new version');
 reset role;
 select ok((select accepted_at>now()-interval '1 minute' from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000006'),'and the timestamp is the new acceptance');
 
@@ -256,11 +256,11 @@ select is((select count(*)::integer from auth.users where id in ('da270000-0000-
  and raw_user_meta_data ?| array['birth_date','processing_consent']),0,'and none of them keeps a birth_date or processing_consent key in its metadata');
 set local role supabase_auth_admin;
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
- ('da270000-0000-4000-8000-000000000110','simple-old-client@example.invalid','{"display_name":"Old client","time_zone":"Asia/Manila","birth_date":"2000-01-01","processing_consent":{"age_screening":{"granted":true,"notice_version":"2026-10-20-age-v1"}},"terms":{"version":"2026-11-08-terms-v2"}}')$$,
+ ('da270000-0000-4000-8000-000000000110','simple-old-client@example.invalid','{"display_name":"Old client","time_zone":"Asia/Manila","birth_date":"2000-01-01","processing_consent":{"age_screening":{"granted":true,"notice_version":"2026-10-20-age-v1"}},"terms":{"version":"2026-11-09-terms-v3"}}')$$,
  'an old client that sends a birthday, old consent and the Terms together is accepted');
 reset role;
 select is((select raw_user_meta_data from auth.users where id='da270000-0000-4000-8000-000000000110'),
- '{"display_name":"Old client","time_zone":"Asia/Manila","terms":{"version":"2026-11-08-terms-v2"}}'::jsonb,
+ '{"display_name":"Old client","time_zone":"Asia/Manila","terms":{"version":"2026-11-09-terms-v3"}}'::jsonb,
  'only the birthday and old consent keys are stripped; the name, time zone and Terms stay');
 select is((select count(*)::integer from private.terms_acceptance where user_id='da270000-0000-4000-8000-000000000110'),1,'and the Terms row is still recorded');
 -- Real Auth (GoTrue) inserts the user and then rewrites the whole metadata from its own copy, which brought the
@@ -269,7 +269,7 @@ select is((select count(*)::integer from pg_trigger where tgname='strip_birthday
 update auth.users set raw_user_meta_data=raw_user_meta_data||'{"birth_date":"2000-01-01","processing_consent":{"age_screening":{"granted":true}},"time_zone":"UTC"}'::jsonb
  where id='da270000-0000-4000-8000-000000000110';
 select is((select raw_user_meta_data from auth.users where id='da270000-0000-4000-8000-000000000110'),
- '{"display_name":"Old client","time_zone":"UTC","terms":{"version":"2026-11-08-terms-v2"}}'::jsonb,
+ '{"display_name":"Old client","time_zone":"UTC","terms":{"version":"2026-11-09-terms-v3"}}'::jsonb,
  'a later update that writes the birthday back is stripped, and the other keys it changes still change');
 update auth.users set raw_user_meta_data=raw_user_meta_data||'{"display_name":"Renamed"}'::jsonb where id='da270000-0000-4000-8000-000000000110';
 select is((select raw_user_meta_data->>'display_name' from auth.users where id='da270000-0000-4000-8000-000000000110'),'Renamed','an ordinary metadata update is untouched');
@@ -294,7 +294,7 @@ select is((select count(*)::integer from private.account_age),0,'no account_age 
 select is((select count(*)::integer from auth.users where raw_user_meta_data ?| array['birth_date','processing_consent']),0,'no account carries birth_date or processing_consent metadata');
 select is((select raw_user_meta_data->>'display_name' from auth.users where id='da270000-0000-4000-8000-000000000001'),'Legacy','the display name is kept');
 select is((select raw_user_meta_data->>'time_zone' from auth.users where id='da270000-0000-4000-8000-000000000001'),'Asia/Manila','the time zone is kept');
-select is((select raw_user_meta_data->'terms'->>'version' from auth.users where id='da270000-0000-4000-8000-000000000101'),'2026-11-08-terms-v2','and the terms metadata of another account is untouched');
+select is((select raw_user_meta_data->'terms'->>'version' from auth.users where id='da270000-0000-4000-8000-000000000101'),'2026-11-09-terms-v3','and the terms metadata of another account is untouched');
 select is((select count(*)::integer from private.processing_consent where user_id='da270000-0000-4000-8000-000000000001'),1,'consent rows are not part of the cleanup');
 select set_config('eiyu.birthdays_counted','',true);
 select lives_ok($$select private.remove_stored_birthdays()$$,'with nothing left to remove the cleanup needs no setting');

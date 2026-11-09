@@ -25,7 +25,7 @@ update private.mailbox_state set verified_version=version,verified_at=now()
  where user_id::text like 'd5500000-%' and user_id<>'d5500000-0000-4000-8000-000000000004';
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version)
  select id,id::text<>'d5500000-0000-4000-8000-000000000002','2026-11-08-adult-v1',
-  id::text<>'d5500000-0000-4000-8000-000000000003','2026-11-08-weekly-debrief-v2',2
+  id::text<>'d5500000-0000-4000-8000-000000000003','2026-11-09-ai-notice-v3',2
  from auth.users where id::text like 'd5500000-%';
 
 -- Run any statement, report its single text value or the SQLSTATE it raised, so one failure never aborts the file.
