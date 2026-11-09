@@ -4,8 +4,9 @@ function assert(value: unknown, message: string): asserts value {if (!value) thr
 const OWNER = 'synthetic-tracker-owner';
 const allowed = {allowed: true, attemptNumber: 1, ageVersion: 1, mailboxVersion: 1, consentVersion: 2, authorityVersion: 0};
 const access = {contractVersion: 1, ageVersion: 1, mailboxVersion: 1, consentVersion: 2, authorityVersion: 0};
-const canonical = {habits: [{name: 'Quest 1', stat: 'STR', fullCount: 2, easyCount: 1}],
-  statTotals: {STR: 3, INT: 0, DEX: 0, WIS: 0, CHA: 0}};
+const sched = {type: 'habit', dueDays: 3, doneOnDue: 2, doneOffDue: 0, dueOn: ['Mon', 'Wed', 'Fri'], missedOn: ['Wed']};
+const canonical = {habits: [{name: 'Quest 1', stat: 'STR', fullCount: 2, easyCount: 1, ...sched}],
+  statTotals: {STR: 3, INT: 0, DEX: 0, WIS: 0, CHA: 0}, daysSoFar: 5};
 
 type Options = {body?: Record<string, unknown>; input?: unknown; inputError?: {code: string}; begin?: unknown};
 function fixture(options: Options = {}) {
@@ -62,17 +63,25 @@ Deno.test('an unexpected canonical-input error is unavailable and never falls ba
   assert(response.status === 503 && !f.calls().includes('ai_admit_execution') && f.counts().generated === 0, 'fail closed');
 });
 for (const bad of [null, 'text', [], {habits: 'x', statTotals: {}}, {habits: [], statTotals: []}, {habits: [{name: 'n', stat: 'STR', fullCount: -1, easyCount: 0}], statTotals: {}},
-  {habits: [], statTotals: {STR: 1.5}}, {...canonical, extra: true}]) {
+  {habits: [], statTotals: {STR: 1.5}}, {...canonical, extra: true},
+  // The previous four-field shape, a missing or out-of-range daysSoFar, and every schedule field gone wrong.
+  {habits: [{name: 'Quest 1', stat: 'STR', fullCount: 2, easyCount: 1}], statTotals: canonical.statTotals},
+  {habits: canonical.habits, statTotals: canonical.statTotals},
+  {...canonical, daysSoFar: 0}, {...canonical, daysSoFar: 8}, {...canonical, daysSoFar: 2.5}, {...canonical, daysSoFar: '5'},
+  ...[{type: 'weekly'}, {type: 3}, {dueDays: -1}, {dueDays: 8}, {dueDays: 1.5}, {doneOnDue: -1}, {doneOffDue: 'x'},
+    {dueOn: 'Mon'}, {dueOn: ['Funday', 'Wed', 'Fri']}, {dueOn: ['Mon', 'Mon', 'Fri']}, {dueOn: ['Mon', 'Wed']},
+    {missedOn: ['Tue']}, {missedOn: 'Wed'}, {missedOn: [3]}, {unknown: 1}]
+    .map(change => ({...canonical, habits: [{...canonical.habits[0], ...change}]}))]) {
   Deno.test(`malformed canonical response is rejected before admission: ${JSON.stringify(bad)?.slice(0, 40)}`, async () => {
     const f = fixture({input: bad}); const response = await f.call();
     assert(response.status === 503 && !f.calls().includes('ai_admit_execution') && f.counts().generated === 0, 'unverified server input is not forwarded');
   });
 }
 Deno.test('over-limit canonical input is rejected, not truncated', async () => {
-  const habits = Array.from({length: 101}, (_, i) => ({name: `Quest ${i}`, stat: 'STR', fullCount: 1, easyCount: 0}));
-  const f = fixture({input: {habits, statTotals: {STR: 101, INT: 0, DEX: 0, WIS: 0, CHA: 0}}}); const response = await f.call();
+  const habits = Array.from({length: 101}, (_, i) => ({name: `Quest ${i}`, stat: 'STR', fullCount: 1, easyCount: 0, ...sched}));
+  const f = fixture({input: {habits, statTotals: {STR: 101, INT: 0, DEX: 0, WIS: 0, CHA: 0}, daysSoFar: 5}}); const response = await f.call();
   assert(response.status === 400 && !f.calls().includes('ai_admit_execution') && f.counts().generated === 0, '101 habits refuse');
-  const big = fixture({input: {habits: [{name: 'x'.repeat(30_000), stat: 'STR', fullCount: 1, easyCount: 0}], statTotals: {STR: 1, INT: 0, DEX: 0, WIS: 0, CHA: 0}}});
+  const big = fixture({input: {habits: [{name: 'x'.repeat(45_000), stat: 'STR', fullCount: 1, easyCount: 0, ...sched}], statTotals: {STR: 1, INT: 0, DEX: 0, WIS: 0, CHA: 0}, daysSoFar: 5}});
   const bigResponse = await big.call();
   assert(bigResponse.status === 400 && big.counts().generated === 0, 'byte limit refuses instead of truncating');
 });
