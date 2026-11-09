@@ -329,7 +329,7 @@ describe('online writes go through the queue', () => {
         return new Promise<Quest[]>(resolve => { release = () => resolve([quest, jar]); });
       });
       // Not awaited: the call settles only after the held refresh, which this test releases itself.
-      let call: Promise<void> = Promise.resolve();
+      let call: unknown = undefined;
       await act(async () => { call = currentStore!.completeRecovery('habit-1'); });
       await waitFor(() => expect(started).toBe(true));
       await settle();
