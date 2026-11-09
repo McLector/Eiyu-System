@@ -8,7 +8,7 @@ const approved = { name: 'groq', kind: 'openai', baseUrl: 'https://api.groq.com/
   model: 'openai/gpt-oss-20b', keyEnv: 'GROQ_API_KEY' };
 const weekly = { action: 'weekly-summary', processingAccess: {contractVersion: 1, ageVersion: 1, mailboxVersion: 1, consentVersion: 2, authorityVersion: 0}, weekStart: '2026-10-05' };
 function fixture(raw: string | undefined = JSON.stringify([approved]), options: {
-  absentConfiguration?: boolean; missingAgeRevision?: boolean; missingMailboxRevision?: boolean; exhaustedProviders?: string[]; key?: string; response?: () => Response; beginError?: unknown; finalAllowed?: boolean;
+  absentConfiguration?: boolean; missingAgeRevision?: boolean; missingMailboxRevision?: boolean; exhaustedProviders?: string[]; key?: string; response?: () => Response; beginError?: unknown; finalAllowed?: boolean; denial?: string;
 } = {}) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const rpcs: string[] = [];
@@ -19,6 +19,7 @@ function fixture(raw: string | undefined = JSON.stringify([approved]), options: 
     rpc: async (name: string, args: Record<string, unknown>) => {
       rpcs.push(name);
       if (name === 'ai_tracker_week_input') return { data: canonicalWeekFixture, error: null };
+      if (name === 'ai_admit_execution' && options.denial) return { data: { allowed: false, reason: options.denial, attemptNumber: 0 }, error: null };
       if (name === 'ai_admit_execution') return { data: admittedFixtureData({ allowed: true, attemptNumber: 1,
         ageVersion: options.missingAgeRevision ? undefined : 1, mailboxVersion: options.missingMailboxRevision ? undefined : 1,
         consentVersion: 2, authorityVersion: 0, exhaustedProviders: options.exhaustedProviders },args), error: options.beginError ?? null };
@@ -95,6 +96,32 @@ Deno.test('production route denies obsolete easy-versions before spending', asyn
     'only the weekly review and stage suggestions may call AI');
 });
 const stageAccess = { contractVersion: 1, ageVersion: 1, mailboxVersion: 1, consentVersion: 2, authorityVersion: 0 };
+Deno.test('a weekly review refused for the weekly limit says so and carries a stable code', async () => {
+  const f = fixture(undefined, { denial: 'user_limit' });
+  const response = await f.request();
+  const body = await response.json();
+  assert(response.status === 429, 'the limit is a 429');
+  assert(body.code === 'weekly-summary-limit', 'the client can match on a code, not on wording');
+  assert(/this week/i.test(body.error) && !/daily/i.test(body.error), 'the wording is about the week, not the day');
+  assert(f.calls.length === 0, 'a refused review makes no provider call');
+});
+
+Deno.test('a project-wide limit on the weekly review is not reported as the person weekly limit', async () => {
+  const f = fixture(undefined, { denial: 'project_limit' });
+  const response = await f.request();
+  const body = await response.json();
+  assert(response.status === 429 && body.code === undefined, 'no weekly code: the person still has reviews left');
+  assert(/limit/i.test(body.error), 'it still says a limit was reached');
+  assert(f.calls.length === 0, 'no provider call');
+});
+
+Deno.test('a stage suggestion refused for its limit keeps its own wording and no weekly code', async () => {
+  const f = fixture(undefined, { denial: 'user_limit' });
+  const response = await f.request({ action: 'stage-breakdown', questName: 'Finish a long hike', stat: 'STR', processingAccess: stageAccess });
+  const body = await response.json();
+  assert(response.status === 429 && body.code === undefined && !/week/i.test(body.error), 'daily wording, no weekly code');
+});
+
 Deno.test('production route accepts a stage suggestion with its captured access revisions', async () => {
   const f = fixture(undefined, { response: () => new Response(JSON.stringify({ choices: [{
     message: { content: JSON.stringify(['Pick a route', 'Walk it once', 'Finish it']) }, finish_reason: 'stop' }] }), { status: 200 }) });
