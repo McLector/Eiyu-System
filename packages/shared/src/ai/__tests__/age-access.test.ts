@@ -5,7 +5,7 @@ let mockAuthOwner = 'owner-a';
 jest.mock('../../supabase/client', () => ({ supabase: { auth:{getSession:async()=>({data:{session:{user:{id:mockAuthOwner},access_token:'inert-age-owner'}},error:null})},rpc: (...args: unknown[]) => rpc(...args), from: (...args: unknown[]) => from(...args), functions: { invoke: (...args: unknown[]) => invoke(...args) } } }));
 import { suggestStages, AI_SUGGESTIONS_STORAGE_KEY, suggestionCacheKey } from '../suggestions';
 import { initCacheAdapter } from '../../cache/adapter';
-import { fetchOrCreateWeeklySummary } from '../../data/weekly-summary';
+import { generateWeeklySummaryNow } from '../../data/weekly-summary';
 
 const adult = { userId: 'owner-a', birthDate: '2000-01-01', pendingBirthDate: null, correctionPending: false, adultDeclared: true, version: 1 };
 let cache: Map<string,string>;
@@ -51,6 +51,6 @@ it('does not read a saved summary until the 18+ box is ticked', async () => {
     : {contractVersion: 1, userId: 'owner-a', ageVersion: 0, consentVersion: 0, authorityVersion: 0,
       mailboxVersion: 1, ageEligible: false, ageConsent: false, aiConsent: false,
       canReadDebrief: false, canGenerateDebrief: false, authorityState: 'pending'}, error: null}));
-  await expect(fetchOrCreateWeeklySummary('owner-a','UTC')).rejects.toThrow(/18\+ box/);
+  await expect(generateWeeklySummaryNow('owner-a','UTC')).rejects.toThrow(/18\+ box/);
   expect(from).not.toHaveBeenCalled();
 });

@@ -5,32 +5,22 @@ import {requireDebriefAccess, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess} 
 import { requireMailboxProof, MAILBOX_MESSAGE, type MailboxStatus } from './mailbox';
 import { authorizationForOwner } from '../supabase/authorization';
 
-/** The code on the error `regenerateWeeklySummary` throws when the day's regenerations are used up. Stable; the server's wording is not. */
+/** The code on the error the weekly review limit raises. Stable; the server's wording is not. The proxy sends it as `code` on its 429. */
 export const WEEKLY_SUMMARY_LIMIT_CODE = 'weekly-summary-limit';
 
-/** Thrown when the server refuses a regeneration because the limit is spent. The screens match on its code, not on text. */
+/** Thrown when the server refuses a generation because both of this week's reviews are used. The screens match on its code, not on text. */
 export class WeeklySummaryLimitError extends Error {
   readonly code = WEEKLY_SUMMARY_LIMIT_CODE;
-  constructor(message = 'The weekly review regeneration limit has been reached.') {
+  constructor(message = 'You have used both weekly reviews for this week.') {
     super(message);
     this.name = 'WeeklySummaryLimitError';
   }
 }
 
-/**
- * What the database says when a regeneration is refused for the limit. This is the one place that reads the server's
- * wording: migration 030 raises 'daily summary regeneration limit reached' with P0001; 015 and 021 raised 'regen cap
- * reached for week …', which a database that is not yet on 030 would still send. P0001 is shared by every deliberate
- * refusal, so the code alone never says "limit".
- */
-const SERVER_LIMIT_TEXT = /^(daily summary regeneration limit reached|regen cap reached)/;
-
-/** True for the limit refusal, whether it is already typed or still the raw server error. Anything else is false. */
+/** True only for the weekly limit refusal (typed, or carrying the stable code). Wording never decides it. */
 export function isWeeklySummaryLimitError(error: unknown): boolean {
   if (error === null || typeof error !== 'object' || Array.isArray(error)) return false;
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  if (code === WEEKLY_SUMMARY_LIMIT_CODE) return true;
-  return code === 'P0001' && typeof message === 'string' && SERVER_LIMIT_TEXT.test(message);
+  return (error as { code?: unknown }).code === WEEKLY_SUMMARY_LIMIT_CODE;
 }
 
 async function debriefContext(userId: string, kind: 'read' | 'generate') {
@@ -61,70 +51,45 @@ export async function fetchSavedWeeklySummary(userId: string, timeZone: string, 
   return data?.summary ?? null;
 }
 
-/**
- * R-60: fetches this week's AI summary paragraph, generating one (from the
- * week-to-date's completion data) the first time it's read in a given week -
- * cached in weekly_summaries so the paragraph is stable and isn't
- * regenerated on every Status screen visit.
- */
-export async function fetchOrCreateWeeklySummary(
-  userId: string,
-  timeZone: string,
-  now: Date = new Date()
-): Promise<string> {
-  const {access, mailbox, authorization} = await debriefContext(userId, 'read');
-  const weekStart = mondayDateKey(accountDateKey(now, timeZone));
+/** How many of this week's reviews are used, as the server counts them. Shared across devices. */
+export interface WeeklyReviewAllowance {
+  limit: number;
+  used: number;
+  remaining: number;
+  /** The Monday that starts the current account-local week (yyyy-mm-dd). */
+  weekStart: string;
+  /** The Monday the count resets (yyyy-mm-dd). */
+  resetsOn: string;
+}
 
-  const { data: existing, error: fetchError } = await supabase
-    .from('weekly_summaries')
-    .select('summary')
-    .eq('user_id', userId)
-    .eq('week_start', weekStart)
-    .setHeader('Authorization', authorization)
-    .maybeSingle();
-  if (fetchError) throw fetchError;
-  if (existing) {
-    await checkAccess('read', access, mailbox);
-    return existing.summary;
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const ALLOWANCE_UNREADABLE = 'Could not read your weekly review count. Try again in a moment.';
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** Reads this week's count. Anything that does not add up is refused, so a made-up count is never shown. */
+export async function fetchWeeklyReviewAllowance(): Promise<WeeklyReviewAllowance> {
+  const { data, error } = await supabase.rpc('get_weekly_review_allowance');
+  if (error) throw error;
+  const v = data as unknown as Record<string, unknown> | null;
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error(ALLOWANCE_UNREADABLE);
+  const { limit, used, remaining, weekStart, resetsOn } = v;
+  if (!isCount(limit) || limit < 1 || !isCount(used) || !isCount(remaining) || used > limit || remaining !== limit - used
+    || typeof weekStart !== 'string' || !DATE_KEY.test(weekStart) || typeof resetsOn !== 'string' || !DATE_KEY.test(resetsOn)) {
+    throw new Error(ALLOWANCE_UNREADABLE);
   }
-
-  await checkAccess('generate', access, mailbox);
-  const summary = await generateWeeklySummary(weekStart, {access, mailbox});
-  await checkAccess('generate', access, mailbox);
-
-  const { error: insertError } = await supabase
-    .from('weekly_summaries')
-    .insert({ user_id: userId, week_start: weekStart, summary, ...provenance(access) })
-    .setHeader('Authorization', authorization);
-  // Unique constraint on (user_id, week_start): a second tab racing to
-  // generate the same week's summary loses the insert, not the read - just
-  // trust whatever won rather than showing two different paragraphs.
-  if (insertError && insertError.code !== '23505') throw insertError;
-  if (insertError) {
-    const { data: winner, error: refetchError } = await supabase
-      .from('weekly_summaries')
-      .select('summary')
-      .eq('user_id', userId)
-      .eq('week_start', weekStart)
-      .setHeader('Authorization', authorization)
-      .single();
-    if (refetchError) throw refetchError;
-    await checkAccess('read', access, mailbox);
-    return winner.summary;
-  }
-
-  await checkAccess('generate', access, mailbox);
-  return summary;
+  return { limit, used, remaining, weekStart, resetsOn };
 }
 
 /**
- * Slice 2.1: user-triggered regeneration, capped server-side at 2/day.
- * Reserves a regen slot via the atomic RPC BEFORE calling the AI proxy, so a
- * rejected reservation (cap already spent) never burns a Gemini call. Only
- * writes the new summary back once both the reservation and the generation
- * succeed.
+ * The Generate button: one call to the proxy for the current account-local week, then save the result. The server counts
+ * the generation inside the proxy (the first one counts), gives it back if the request fails, and refuses with the weekly
+ * limit code when both reviews are used, so nothing is reserved here and a refusal writes nothing. Opening the screen never
+ * comes through here; it only reads (`fetchSavedWeeklySummary`).
  */
-export async function regenerateWeeklySummary(
+export async function generateWeeklySummaryNow(
   userId: string,
   timeZone: string,
   now: Date = new Date()
@@ -132,22 +97,37 @@ export async function regenerateWeeklySummary(
   const {access, mailbox, authorization} = await debriefContext(userId, 'generate');
   const weekStart = mondayDateKey(accountDateKey(now, timeZone));
 
-  const { error: reserveError } = await supabase.rpc('reserve_weekly_summary_regen', {
-    p_week_start: weekStart,
-  }).setHeader('Authorization', authorization);
-  if (reserveError) throw isWeeklySummaryLimitError(reserveError) ? new WeeklySummaryLimitError((reserveError as { message?: string }).message) : reserveError;
-
+  let summary: string;
+  try {
+    summary = await generateWeeklySummary(weekStart, {access, mailbox});
+  } catch (error) {
+    throw isWeeklySummaryLimitError(error) ? new WeeklySummaryLimitError((error as { message?: string }).message) : error;
+  }
   await checkAccess('generate', access, mailbox);
-  const summary = await generateWeeklySummary(weekStart, {access, mailbox});
-  await checkAccess('generate', access, mailbox);
 
-  const { error: updateError } = await supabase
-    .from('weekly_summaries')
-    .update({ summary, ...provenance(access) })
-    .eq('user_id', userId)
-    .eq('week_start', weekStart)
-    .setHeader('Authorization', authorization);
-  if (updateError) throw updateError;
+  const save = async () => {
+    const { data, error } = await supabase
+      .from('weekly_summaries')
+      .update({ summary, ...provenance(access) })
+      .eq('user_id', userId)
+      .eq('week_start', weekStart)
+      .setHeader('Authorization', authorization)
+      .select('id');
+    if (error) throw error;
+    return Array.isArray(data) && data.length > 0;
+  };
+  // The common case is the second review of the week, which updates the saved row. The first review of the week has no row
+  // yet, so insert it; if another device inserted one in the meantime, take the update path again rather than failing.
+  if (!(await save())) {
+    const { error: insertError } = await supabase
+      .from('weekly_summaries')
+      .insert({ user_id: userId, week_start: weekStart, summary, ...provenance(access) })
+      .setHeader('Authorization', authorization);
+    if (insertError) {
+      if (insertError.code !== '23505') throw insertError;
+      if (!(await save())) throw insertError;
+    }
+  }
   await checkAccess('generate', access, mailbox);
   return summary;
 }

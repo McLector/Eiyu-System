@@ -348,10 +348,10 @@ export interface Database {
         Args: { p_habit_id: string; p_completed_on: string };
         Returns: undefined;
       };
-      /** Slice 2: reserve a weekly summary regeneration slot (capped 2/day per week). */
-      reserve_weekly_summary_regen: {
-        Args: { p_week_start: string };
-        Returns: number;
+      /** Migration 069: this week's weekly review count, {limit, used, remaining, weekStart, resetsOn}. Replaces reserve_weekly_summary_regen. */
+      get_weekly_review_allowance: {
+        Args: Record<string, never>;
+        Returns: unknown;
       };
       /** Slice 3: reconcile long quest stages (insert new, update existing, delete absent). */
       reconcile_long_quest_stages: {
