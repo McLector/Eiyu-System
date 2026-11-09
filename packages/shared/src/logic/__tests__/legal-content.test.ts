@@ -13,9 +13,9 @@ const REMOVED_WORDING = /birthday|date of birth|\bchild|\bteen|under 12|age 12|1
 
 describe('versions', () => {
   it('names the three current notices', () => {
-    expect(TERMS_VERSION).toBe('2026-11-08-terms-v2');
+    expect(TERMS_VERSION).toBe('2026-11-09-terms-v3');
     expect(ADULT_NOTICE_VERSION).toBe('2026-11-08-adult-v1');
-    expect(AI_NOTICE_VERSION).toBe('2026-11-08-weekly-debrief-v2');
+    expect(AI_NOTICE_VERSION).toBe('2026-11-09-ai-notice-v3');
   });
   it('keeps the three versions different, so changing one asks only for that one again', () => {
     expect(new Set([TERMS_VERSION, ADULT_NOTICE_VERSION, AI_NOTICE_VERSION]).size).toBe(3);
@@ -36,7 +36,9 @@ describe('document structure', () => {
       'CUSTOM TRACKER AND FITNESS', 'HOW LONG WE KEEP THINGS', 'YOUR CONTROL',
     ]);
     expect(LEGAL_DOCUMENTS.terms.title).toBe('Terms of Use');
-    expect(LEGAL_DOCUMENTS.terms.sections.map(s => s.heading)).toEqual(['TERMS OF USE', 'WHO CAN USE EIYU']);
+    expect(LEGAL_DOCUMENTS.terms.sections.map(s => s.heading)).toEqual([
+      'TERMS OF USE', 'WHO CAN USE EIYU', 'YOUR ACCOUNT AND YOUR DATA', 'USING EIYU FAIRLY', 'AI REVIEWS AND SUGGESTIONS', 'CHANGES, ENDING AND CONTACT',
+    ]);
   });
   it('has no empty section', () => {
     for (const doc of Object.values(LEGAL_DOCUMENTS)) for (const s of doc.sections) expect(s.body.length).toBeGreaterThan(40);
@@ -106,6 +108,30 @@ describe('Terms of Use', () => {
     expect(termsText()).toMatch(/AI weekly review[^.]*optional/i);
     expect(termsText()).toMatch(/18 and over/);
   });
+  it('is no longer a stub: every section has real content and the document covers the usual ground', () => {
+    expect(LEGAL_DOCUMENTS.terms.sections.length).toBeGreaterThanOrEqual(6);
+    for (const part of LEGAL_DOCUMENTS.terms.sections) expect(part.body.length).toBeGreaterThan(120);
+    expect(termsText().length).toBeGreaterThan(1800);
+    expect(termsText()).not.toMatch(/stub|placeholder|lorem|todo|tbd/i);
+    expect(termsText()).toMatch(/one account per person/i);
+    expect(termsText()).toMatch(/respectful/i);
+    expect(termsText()).toMatch(/change these terms|changes to these terms/i);
+    expect(termsText()).toContain('privacy@eiyusystem.app');
+    expect(termsText()).toContain('McLector Dev');
+    expect(termsText()).toContain('Philippines');
+  });
+  it('says AI output can be wrong, is not professional advice, and that the person decides what to do', () => {
+    const ai = LEGAL_DOCUMENTS.terms.sections.find(x => x.heading === 'AI REVIEWS AND SUGGESTIONS')?.body ?? '';
+    expect(ai).toMatch(/can be wrong|may be wrong|may contain mistakes/i);
+    expect(ai).toMatch(/not (?:medical|health|professional)[^.]*advice|not a substitute/i);
+    expect(ai).toMatch(/your own judgment|you decide|your choice/i);
+    expect(ai).toMatch(/optional/i);
+    expect(ai).toMatch(/18 and over/);
+  });
+  it('points to the Privacy Policy for data and does not promise things the app does not do', () => {
+    expect(termsText()).toMatch(/Privacy Policy/);
+    expect(termsText()).not.toMatch(/guarantee|uninterrupted|always available|100%/i);
+  });
 });
 
 describe('AI features (opt-in, 18+, Groq, verified email)', () => {
@@ -119,8 +145,13 @@ describe('AI features (opt-in, 18+, Groq, verified email)', () => {
   it('names the recipient and model, what is sent, and what is not', () => {
     expect(ai()).toContain('Groq');
     expect(ai()).toContain('openai/gpt-oss-20b');
-    expect(ai()).toMatch(/quest and activity information/i);
+    expect(ai()).toMatch(/your habits, their schedules, completions and progress/i);
     expect(ai()).toMatch(/verification code is not included/i);
+  });
+  it('covers stage suggestions and easier versions as well as the weekly review, so skills need no second notice', () => {
+    expect(ai()).toMatch(/stage suggestions/i);
+    expect(ai()).toMatch(/weekly review/i);
+    expect(ai()).toMatch(/easier versions?/i);
   });
   it('says saved reviews are kept, and that turning it off stops new ones without deleting saved ones', () => {
     expect(ai()).toMatch(/reviews are saved/i);
@@ -165,7 +196,8 @@ describe('quests, chains and Gym', () => {
 
 describe('keeping things and your control', () => {
   it('keeps the retention statements that still apply', () => {
-    expect(privacyText()).toMatch(/12 months/);
+    expect(privacyText()).toMatch(/12 months after you delete your account/i);
+    expect(privacyText()).not.toMatch(/exists plus 12 months/i);
     expect(privacyText()).toMatch(/Deleting your Eiyu account does not recall delivered messages/);
     expect(privacyText()).toMatch(/zero-data-retention control applies to inference content/);
   });
@@ -252,10 +284,10 @@ describe('processing notices', () => {
   it('words the AI agreement around Groq, opt-in, saving, no training and turning it off', () => {
     const notice = PROCESSING_NOTICES['weekly-debrief'];
     expect(notice.label).toContain('Groq');
-    expect(notice.label).toMatch(/quest and activity information/i);
+    expect(notice.label).toMatch(/habits, their schedules, completions and progress/i);
     expect(notice.body).toMatch(/18 or older/);
     expect(notice.body).toMatch(/verified email/i);
-    expect(notice.body).toMatch(/saves the result/i);
+    expect(notice.body).toMatch(/saves the weekly review/i);
     expect(notice.body).toMatch(/no permission to train/i);
     expect(notice.body).toMatch(/turning this off stops new/i);
     expect(notice.body).toContain('privacy@eiyusystem.app');
@@ -278,5 +310,32 @@ describe('contact address', () => {
   it('adds no other address in the Google section', () => {
     const addresses = section('SIGNING IN WITH GOOGLE').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
     expect([...new Set(addresses)]).toEqual(['privacy@eiyusystem.app']);
+  });
+});
+
+describe('the AI notice that people tick', () => {
+  const notice = PROCESSING_NOTICES['weekly-debrief'];
+  it('uses the new version and keeps the adult box on its own version', () => {
+    expect(notice.version).toBe(AI_NOTICE_VERSION);
+    expect(PROCESSING_NOTICES['age-screening'].version).toBe(ADULT_NOTICE_VERSION);
+  });
+  it('is worded broadly enough for reviews, stage suggestions and later skills', () => {
+    const text = `${notice.label} ${notice.body}`;
+    expect(text).toMatch(/your habits, their schedules, completions and progress/i);
+    expect(text).toMatch(/weekly reviews?/i);
+    expect(text).toMatch(/suggestions/i);
+    expect(text).toContain('Groq');
+  });
+  it('keeps what stayed true: optional, 18 or older, verified email, no training permission, turning off does not delete', () => {
+    expect(notice.body).toMatch(/optional/i);
+    expect(notice.body).toMatch(/18 or older/);
+    expect(notice.body).toMatch(/verified email/i);
+    expect(notice.body).toMatch(/no permission to train/i);
+    expect(notice.body).toMatch(/does not request deletion/i);
+    expect(notice.body).toContain('privacy@eiyusystem.app');
+  });
+  it('has no removed age wording and no claim of unlimited use', () => {
+    expect(`${notice.label} ${notice.body}`).not.toMatch(REMOVED_WORDING);
+    expect(notice.body).not.toMatch(/unlimited|every day|daily/i);
   });
 });

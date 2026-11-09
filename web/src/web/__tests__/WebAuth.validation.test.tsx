@@ -41,7 +41,7 @@ describe('web auth validation', () => {
     await user.click(screen.getByRole('button', {name: 'BEGIN JOURNEY'}));
     await waitFor(() => expect(auth.signUp).toHaveBeenCalledOnce());
     const data = auth.signUp.mock.calls[0][0].options.data;
-    expect(data).toEqual({display_name: 'Kaito', time_zone: expect.any(String), terms: {version: '2026-11-08-terms-v2'}});
+    expect(data).toEqual({display_name: 'Kaito', time_zone: expect.any(String), terms: {version: '2026-11-09-terms-v3'}});
     expect(data.birth_date).toBeUndefined(); expect(data.processing_consent).toBeUndefined();
   });
   it('forgets the Terms tick when the mode changes', async () => {

@@ -79,7 +79,7 @@ describe('the Turn on AI weekly review card', () => {
     await waitFor(() => expect(changed).toHaveBeenCalledWith(afterAi));
     expect(shared.save).toHaveBeenCalledTimes(2);
     expect(shared.save).toHaveBeenNthCalledWith(1, 'age-screening', true, '2026-11-08-adult-v1', off);
-    expect(shared.save).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(shared.save).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
@@ -163,7 +163,7 @@ describe('the Turn on AI weekly review card', () => {
     await user.click(await screen.findByRole('button', {name: 'Turn on'}));
     await waitFor(() => expect(changed).toHaveBeenCalledWith(afterAi));
     expect(shared.save).toHaveBeenCalledTimes(1);
-    expect(shared.save).toHaveBeenCalledWith('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', adultOnly);
+    expect(shared.save).toHaveBeenCalledWith('weekly-debrief', true, '2026-11-09-ai-notice-v3', adultOnly);
   });
 
   it('has no birthday, teen, or review-request wording', () => {
@@ -245,7 +245,7 @@ describe('the Turn on AI weekly review card', () => {
     view.unmount();
     release(afterAge);
     await waitFor(() => expect(shared.save).toHaveBeenCalledTimes(2));
-    expect(shared.save).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(shared.save).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
   });
 
   it('does not run a second Turn on while one is saving', async () => {

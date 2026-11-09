@@ -101,19 +101,19 @@ it('denies unsupported operation kinds before a request', async () => {
 });
 it('sends only the explicit purpose, versioned notice and captured account revisions', async () => {
   rpc.mockResolvedValue({data: {...allowed, aiConsent: false, canGenerateDebrief: false, consentVersion: 4}, error: null});
-  const result = await setProcessingConsent('weekly-debrief', false, '2026-11-08-weekly-debrief-v2', allowed);
+  const result = await setProcessingConsent('weekly-debrief', false, '2026-11-09-ai-notice-v3', allowed);
   expect(result.aiConsent).toBe(false);
   expect(rpc).toHaveBeenCalledWith('set_processing_consent', {
-    p_purpose: 'weekly-debrief', p_granted: false, p_notice_version: '2026-11-08-weekly-debrief-v2',
+    p_purpose: 'weekly-debrief', p_granted: false, p_notice_version: '2026-11-09-ai-notice-v3',
     p_expected_user_id: 'owner-a', p_expected_age_version: 2, p_expected_consent_version: 3,
     p_expected_authority_version: 4, p_expected_mailbox_version: 5,
   });
 });
 it.each([
-  ['authority', true, '2026-11-08-weekly-debrief-v2'],
-  ['weekly-debrief', 'true', '2026-11-08-weekly-debrief-v2'],
+  ['authority', true, '2026-11-09-ai-notice-v3'],
+  ['weekly-debrief', 'true', '2026-11-09-ai-notice-v3'],
   ['weekly-debrief', true, '2026-11-08-adult-v1'],
-  ['age-screening', true, '2026-11-08-weekly-debrief-v2'],
+  ['age-screening', true, '2026-11-09-ai-notice-v3'],
   ['age-screening', false, 'unknown'],
 ] as const)('does not send invalid consent purpose/grant/notice %#', async (purpose, granted, notice) => {
   await expect(setProcessingConsent(purpose as 'age-screening', granted as boolean, notice, allowed)).rejects.toThrow();
@@ -128,7 +128,7 @@ it.each([
   {consentVersion: 2}, {aiConsent: false, canGenerateDebrief: false},
 ])('rejects a stale or wrong-owner mutation result %#', async override => {
   rpc.mockResolvedValue({data: {...allowed, ...override}, error: null});
-  await expect(setProcessingConsent('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', allowed)).rejects.toThrow();
+  await expect(setProcessingConsent('weekly-debrief', true, '2026-11-09-ai-notice-v3', allowed)).rejects.toThrow();
 });
 it('accepts an explicit age-purpose withdrawal without inventing AI eligibility', async () => {
   const withdrawn = {...allowed, ageConsent: false, canReadDebrief: false, canGenerateDebrief: false, consentVersion: 4};
@@ -140,11 +140,11 @@ it('notifies observers only for accepted mutations and isolates failing observer
   const stop = subscribeProcessingAccessChanges(changed);
   try {
     rpc.mockResolvedValueOnce({data: null, error: new Error('offline')});
-    await expect(setProcessingConsent('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', allowed)).rejects.toThrow();
+    await expect(setProcessingConsent('weekly-debrief', true, '2026-11-09-ai-notice-v3', allowed)).rejects.toThrow();
     expect(changed).not.toHaveBeenCalled();
-    await setProcessingConsent('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', allowed);
+    await setProcessingConsent('weekly-debrief', true, '2026-11-09-ai-notice-v3', allowed);
     expect(changed).toHaveBeenCalledTimes(1);
-    stop(); await setProcessingConsent('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', allowed);
+    stop(); await setProcessingConsent('weekly-debrief', true, '2026-11-09-ai-notice-v3', allowed);
     expect(changed).toHaveBeenCalledTimes(1);
   } finally {stop(); stopBad();}
 });
@@ -165,7 +165,7 @@ describe('after the age simplification (066)', () => {
   it('sends the AI agreement under the new weekly-review notice only', async () => {
     rpc.mockResolvedValue({data: {...allowed, consentVersion: 4}, error: null});
     await setProcessingConsent('weekly-debrief', true, AI_NOTICE_VERSION, allowed);
-    expect(rpc).toHaveBeenCalledWith('set_processing_consent', expect.objectContaining({p_notice_version: '2026-11-08-weekly-debrief-v2'}));
+    expect(rpc).toHaveBeenCalledWith('set_processing_consent', expect.objectContaining({p_notice_version: '2026-11-09-ai-notice-v3'}));
   });
   it('no longer offers a birthday-based Google finish', () => {
     expect((processingAccess as Record<string, unknown>).finishGoogleSignup).toBeUndefined();

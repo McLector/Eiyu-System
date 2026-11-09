@@ -88,7 +88,7 @@ describe('web registration legal documents', () => {
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'kaito@example.com',
       password: 'StrongPass1!',
-      options: { data: { display_name: 'Kaito', time_zone: expect.any(String), terms: { version: '2026-11-08-terms-v2' } } },
+      options: { data: { display_name: 'Kaito', time_zone: expect.any(String), terms: { version: '2026-11-09-terms-v3' } } },
     });
     expect(onLogin).not.toHaveBeenCalled();
   });
