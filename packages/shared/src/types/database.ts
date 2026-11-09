@@ -144,6 +144,34 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['habit_completions']['Row']>;
         Relationships: [];
       };
+      skills: {
+        Row: {
+          id: string;
+          user_id: string;
+          habit_id: string;
+          name: string;
+          tracking: boolean;
+          xp: number;
+          created_at: string;
+          updated_at: string;
+        };
+        /** Clients cannot write skills; the database writes them through the quest save and the completion award. */
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      skill_xp_events: {
+        Row: {
+          completion_id: string;
+          skill_id: string;
+          user_id: string;
+          xp: number;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       streaks: {
         Row: {
           habit_id: string;

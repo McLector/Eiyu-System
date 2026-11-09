@@ -3,7 +3,7 @@ import type { LongQuestInput } from '../data/long-quests';
 import type { Stat } from '../types/eiyu';
 
 export type BasicHabitInput = Pick<HabitInput,
-  'questType' | 'stat' | 'difficulty' | 'time' | 'days' | 'scheduledDate' | 'targetCount' | 'timeSet'>;
+  'questType' | 'stat' | 'difficulty' | 'time' | 'days' | 'scheduledDate' | 'targetCount' | 'timeSet' | 'trackAsSkill'>;
 export interface BasicChainInput {
   stat: Stat;
   strictOrder?: boolean;
@@ -34,6 +34,8 @@ function structuralHabit(values: Record<string, unknown>): Record<string, unknow
   for (const key of BASIC_HABIT_OPTIONAL) if (values[key] !== undefined) out[key] = values[key];
   // The server refuses a null timeSet; absent means "default".
   if (typeof values.timeSet === 'boolean') out.timeSet = values.timeSet;
+  // The skill choice is structural (a flag, no text). Absent stays absent so an older form never switches a skill off.
+  if (typeof values.trackAsSkill === 'boolean') out.trackAsSkill = values.trackAsSkill;
   return out;
 }
 
@@ -55,6 +57,8 @@ export function habitGatewayInput(editor: HabitEditorInput): { mode: 'basic' | '
   if (typeof values.name !== 'string' || !values.name.trim()) throw new Error(INVALID);
   input.name = values.name;
   for (const key of CUSTOM_HABIT_TEXT) if (values[key] !== undefined) input[key] = values[key];
+  // A skill name is text, so it travels in custom mode only, and only while the skill is switched on.
+  if (values.trackAsSkill === true && typeof values.skillName === 'string' && values.skillName !== '') input.skillName = values.skillName;
   return {mode: 'custom', input};
 }
 

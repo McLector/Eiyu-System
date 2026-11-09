@@ -148,3 +148,38 @@ describe('chainGatewayInput', () => {
     expect(() => chainGatewayInput({mode: 'custom', values: {...chain, stages: undefined as never}})).toThrow();
   });
 });
+
+describe('habitGatewayInput: the skill choice (P4a)', () => {
+  const core = {stat: 'STR', difficulty: 'Easy', time: '08:00', days: [1, 2]} as const;
+  it('passes the choice through in basic mode, and never a skill name', () => {
+    const {mode, input} = habitGatewayInput({mode: 'basic', values: {...core, trackAsSkill: true, skillName: 'Free text'} as never});
+    expect(mode).toBe('basic');
+    expect(input.trackAsSkill).toBe(true);
+    expect('skillName' in input).toBe(false);
+  });
+  it('passes a false choice through so the server can switch a skill off', () => {
+    expect(habitGatewayInput({mode: 'basic', values: {...core, trackAsSkill: false} as never}).input.trackAsSkill).toBe(false);
+  });
+  it('sends nothing when the choice is absent, so an older form leaves the skill alone', () => {
+    const {input} = habitGatewayInput({mode: 'basic', values: {...core} as never});
+    expect('trackAsSkill' in input).toBe(false);
+  });
+  it('drops a choice that is not a true or false', () => {
+    const {input} = habitGatewayInput({mode: 'basic', values: {...core, trackAsSkill: 'yes'} as never});
+    expect('trackAsSkill' in input).toBe(false);
+  });
+  it('passes the skill name in custom mode only while the choice is on', () => {
+    const on = habitGatewayInput({mode: 'custom', values: {...core, name: 'Run', trackAsSkill: true, skillName: 'Running'} as never}).input;
+    expect(on.skillName).toBe('Running');
+    const off = habitGatewayInput({mode: 'custom', values: {...core, name: 'Run', trackAsSkill: false, skillName: 'Running'} as never}).input;
+    expect('skillName' in off).toBe(false);
+    const none = habitGatewayInput({mode: 'custom', values: {...core, name: 'Run', skillName: 'Running'} as never}).input;
+    expect('skillName' in none).toBe(false);
+  });
+  it('sends no skill name when it is empty or null', () => {
+    for (const skillName of [null, undefined, '']) {
+      const {input} = habitGatewayInput({mode: 'custom', values: {...core, name: 'Run', trackAsSkill: true, skillName} as never});
+      expect('skillName' in input).toBe(false);
+    }
+  });
+});
