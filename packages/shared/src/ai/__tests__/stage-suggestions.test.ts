@@ -1,4 +1,6 @@
-import {suggestStages} from '../suggestions';
+import {suggestStages, STAGE_SUGGESTION_ACCESS_MESSAGE, STAGE_SUGGESTION_MAILBOX_MESSAGE} from '../suggestions';
+import {PROCESSING_ACCESS_MESSAGE} from '../../data/processing-access';
+import {MAILBOX_MESSAGE} from '../../data/mailbox';
 import {initCacheAdapter, type CacheAdapter} from '../../cache/adapter';
 
 const mockRpc = jest.fn();
@@ -50,18 +52,39 @@ describe('suggestStages', () => {
   });
 
   it.each([
-    ['the 18+ box, the AI agreement or admission is missing', {canGenerateDebrief: false, aiConsent: false}, /18\+ box|Weekly review needs/],
-    ['AI is switched off', {aiConsent: false, canGenerateDebrief: false}, /Weekly review needs/],
-  ])('refuses before any AI request when %s', async (_label, override, message) => {
+    ['the 18+ box, the AI agreement or admission is missing', {canGenerateDebrief: false, aiConsent: false}],
+    ['AI is switched off', {aiConsent: false, canGenerateDebrief: false}],
+  ])('refuses before any AI request, in words about stage suggestions, when %s', async (_label, override) => {
     accessOverride = override;
-    await expect(suggestStages('Finish a long hike', 'STR')).rejects.toThrow(message);
+    const failure = await suggestStages('Finish a long hike', 'STR').catch(error => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure.message).toBe(STAGE_SUGGESTION_ACCESS_MESSAGE);
+    expect(failure.message).toMatch(/^Stage suggestions need the 18\+ box, the AI agreement and a verified email/);
+    expect(failure.message).not.toMatch(/weekly/i);
     expect(mockInvoke).not.toHaveBeenCalled();
   });
 
-  it('refuses before any AI request while the email is not verified', async () => {
+  it('refuses before any AI request while the email is not verified, without naming the weekly review', async () => {
     mailboxOverride = {verified: false};
-    await expect(suggestStages('Finish a long hike', 'STR')).rejects.toThrow(/Verify your email/);
+    const failure = await suggestStages('Finish a long hike', 'STR').catch(error => error);
+    expect(failure.message).toBe(STAGE_SUGGESTION_MAILBOX_MESSAGE);
+    expect(failure.message).toMatch(/Verify your email/);
+    expect(failure.message).not.toMatch(/weekly|debrief/i);
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it('leaves the weekly review wording alone for the weekly review', () => {
+    expect(PROCESSING_ACCESS_MESSAGE).toMatch(/^Weekly review needs/);
+    expect(MAILBOX_MESSAGE).toMatch(/weekly debrief/);
+    expect(STAGE_SUGGESTION_ACCESS_MESSAGE).not.toBe(PROCESSING_ACCESS_MESSAGE);
+    expect(STAGE_SUGGESTION_MAILBOX_MESSAGE).not.toBe(MAILBOX_MESSAGE);
+  });
+
+  it('gives a refusal that is not about access, such as a failed server read, its own message untouched', async () => {
+    mockRpc.mockImplementation(async (name: string) => name === 'get_processing_access'
+      ? {data: null, error: Object.assign(new Error('connection reset'), {code: '08006'})}
+      : {data: mailbox(), error: null});
+    await expect(suggestStages('Finish a long hike', 'STR')).rejects.toThrow('connection reset');
   });
 
   it('shows the server message when the request is refused', async () => {
@@ -81,7 +104,7 @@ describe('suggestStages', () => {
 
   it('discards the answer when access was withdrawn while it was being made', async () => {
     mockInvoke.mockImplementation(async () => {accessOverride = {canGenerateDebrief: false, aiConsent: false, consentVersion: 3}; return {data: {stages: ['Private']}, error: null};});
-    await expect(suggestStages('Finish a long hike', 'STR')).rejects.toThrow(/Weekly review needs/);
+    await expect(suggestStages('Finish a long hike', 'STR')).rejects.toThrow(STAGE_SUGGESTION_ACCESS_MESSAGE);
   });
 
   it('discards the answer when the signed-in account changed while it was being made', async () => {
