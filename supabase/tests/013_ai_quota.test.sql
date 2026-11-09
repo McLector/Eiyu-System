@@ -132,27 +132,16 @@ select throws_ok(
   '42501', 'permission denied for table weekly_summaries',
   'clients cannot delete the cached summary to reset initial-generation quota'
 );
+-- P3a (069): generation counts no longer live on the saved row; the old reservation RPC is gone. The count is read
+-- through the allowance function and is not reset by what happens to the saved review (056 covers the rest).
 select is(
-  public.reserve_weekly_summary_regen(current_date - (extract(isodow from current_date)::integer - 1)),
-  1,
-  'first current-week regeneration reservation keeps the integer client contract'
+  (public.get_weekly_review_allowance()->>'used')::integer,
+  0,
+  'a person who has not generated this week reads 0 used'
 );
-select is(
-  public.reserve_weekly_summary_regen(current_date - (extract(isodow from current_date)::integer - 1)),
-  2,
-  'second current-week regeneration reservation is allowed'
-);
-select throws_ok(
-  format($sql$select public.reserve_weekly_summary_regen(%L::date)$sql$,
-    current_date - (extract(isodow from current_date)::integer - 1)),
-  'P0001', 'daily summary regeneration limit reached',
-  'third same-day regeneration reservation is denied'
-);
-select throws_ok(
-  format($sql$select public.reserve_weekly_summary_regen(%L::date)$sql$,
-    current_date - (extract(isodow from current_date)::integer - 1) - 7),
-  'P0001', 'requested week is not the current account week',
-  'arbitrary historical week reservations are denied'
+select ok(
+  to_regprocedure('public.reserve_weekly_summary_regen(date)') is null,
+  'the old daily regeneration reservation is gone'
 );
 
 reset role;

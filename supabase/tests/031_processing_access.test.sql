@@ -102,8 +102,10 @@ insert into public.weekly_summaries(user_id,week_start,summary)
  values('d3100000-0000-4000-8000-000000000001',date_trunc('week',current_date)::date,'Legacy current review');
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
-select lives_ok($$select public.reserve_weekly_summary_regen(date_trunc('week',current_date)::date)$$,
- 'quota-only updates preserve a legacy summary without fabricating provenance');
+select lives_ok($$select public.get_weekly_review_allowance()$$,
+ 'the allowance read leaves a legacy summary alone and fabricates no provenance');
+select is((select age_version from public.weekly_summaries where user_id='d3100000-0000-4000-8000-000000000001'
+ and week_start=date_trunc('week',current_date)::date),null,'the legacy summary still has no provenance');
 select is(pg_temp.consent('weekly-debrief',false)->>'canReadDebrief','true','AI withdrawal retains otherwise permitted saved reading');
 select is((select count(*) from public.weekly_summaries),2::bigint,'historical summary preserved and readable');
 select throws_ok($$insert into public.weekly_summaries(user_id,week_start,summary) values('d3100000-0000-4000-8000-000000000001',current_date,'Bypass')$$,
