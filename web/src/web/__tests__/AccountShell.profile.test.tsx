@@ -53,11 +53,11 @@ describe('Profile after the simplification', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
-  it('keeps Download your data next to the name and class fields', async () => {
+  it('keeps Download your data next to the name and perceived title fields', async () => {
     setup();
     expect(await screen.findByRole('button', { name: 'Prepare data download' })).toBeEnabled();
     expect(screen.getByLabelText('Display name')).toHaveValue('Yuki Tanaka');
-    expect(screen.getByLabelText('Class')).toHaveValue('Ranger');
+    expect(screen.getByLabelText('Perceived title')).toHaveValue('Ranger');
   });
 
   it('stays usable when the AI access read fails, and says the AI choice is unavailable', async () => {
@@ -153,7 +153,7 @@ describe('AI off switch', () => {
     expect(screen.getByText(/AI weekly review is on/i)).toBeInTheDocument();
   });
 
-  it('does not change the name or class fields or make the dialog dirty', async () => {
+  it('does not change the name or perceived title fields or make the dialog dirty', async () => {
     mocks.save.mockResolvedValue(access({ aiConsent: false, canGenerateDebrief: false }));
     const user = userEvent.setup();
     const router = setup();
@@ -165,14 +165,14 @@ describe('AI off switch', () => {
 });
 
 describe('opening Profile before the store has loaded', () => {
-  it('shows the loaded name and class once they arrive, instead of keeping the placeholders', async () => {
+  it('shows the loaded name and perceived title once they arrive, instead of keeping the placeholders', async () => {
     mocks.user = { name: 'Adventurer', userClass: '', rank: 'E' };
     const router = setup();
     expect(await screen.findByLabelText('Display name')).toHaveValue('Adventurer');
     mocks.user = { name: 'G1 Check', userClass: 'Developer', rank: 'E' };
     await router.navigate('/board?account=profile&loaded=1');
     await waitFor(() => expect(screen.getByLabelText('Display name')).toHaveValue('G1 Check'));
-    expect(screen.getByLabelText('Class')).toHaveValue('Developer');
+    expect(screen.getByLabelText('Perceived title')).toHaveValue('Developer');
   });
 
   it('does not treat the freshly loaded name as an unsaved edit', async () => {
@@ -184,5 +184,33 @@ describe('opening Profile before the store has loaded', () => {
     await waitFor(() => expect(screen.getByLabelText('Display name')).toHaveValue('G1 Check'));
     await router.navigate('/board');
     expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Perceived title wording', () => {
+  it('names the field Perceived title and no longer calls it Class', async () => {
+    setup();
+    expect(await screen.findByLabelText('Perceived title')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Class')).not.toBeInTheDocument();
+    expect(dialog().textContent ?? '').not.toMatch(/\bClass\b/);
+  });
+
+  it('speaks name, title and rank on the account button', async () => {
+    setup();
+    await screen.findByLabelText('Perceived title');
+    expect(screen.getByRole('button', { name: 'Yuki Tanaka, Ranger, rank C', hidden: true })).toBeInTheDocument();
+  });
+
+  it('leaves an empty title out of the spoken name', async () => {
+    mocks.user = { name: 'Adventurer', userClass: '', rank: 'E' };
+    setup();
+    await screen.findByLabelText('Perceived title');
+    expect(screen.getByRole('button', { name: 'Adventurer, rank E', hidden: true })).toBeInTheDocument();
+  });
+
+  it('says perceived title when the AI settings are unavailable', async () => {
+    mocks.fetch.mockRejectedValue(new Error('network'));
+    setup();
+    expect(await screen.findByText(/You can still edit your name and perceived title/i)).toBeInTheDocument();
   });
 });

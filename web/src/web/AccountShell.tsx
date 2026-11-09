@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { AI_NOTICE_VERSION, fetchProcessingAccess, formatError, normalizeProfileEdit, profileInitials, RANK_CONFIG, setProcessingConsent, type ProcessingAccess } from '@eiyu/shared';
+import { accountAccessibilityLabel, AI_NOTICE_VERSION, fetchProcessingAccess, formatError, normalizeProfileEdit, PERCEIVED_TITLE_LABEL, profileInitials, RANK_CONFIG, setProcessingConsent, type ProcessingAccess } from '@eiyu/shared';
 import OwnerExport from './OwnerExport';
 
 import { BoardIcon, DumbbellIcon, GearIcon, ScrollIcon, SignOutIcon, StatusIcon } from '../Icons';
@@ -33,7 +33,7 @@ const NAV = [
 
 function initials(name: string) { return profileInitials(name); }
 
-const AI_UNAVAILABLE = 'AI weekly review settings are unavailable right now. You can still edit your name and class.';
+const AI_UNAVAILABLE = 'AI weekly review settings are unavailable right now. You can still edit your name and perceived title.';
 
 /** The server reports a stale decision with code EP002; Supabase errors are plain objects, not Error instances. */
 function isStale(err: unknown) {
@@ -120,8 +120,8 @@ function ProfileDialog({ onClose, userId }: { onClose: () => void; userId: strin
           <input aria-label="Display name" value={displayName} disabled={pending} onChange={event => setDisplayName(event.target.value)} />
         </label>
         <label>
-          Class
-          <input aria-label="Class" value={userClass} disabled={pending} onChange={event => setUserClass(event.target.value)} />
+          {PERCEIVED_TITLE_LABEL}
+          <input aria-label={PERCEIVED_TITLE_LABEL} value={userClass} disabled={pending} onChange={event => setUserClass(event.target.value)} />
         </label>
         {error && <p className="phase4-error" role="alert">{error}</p>}
         <section aria-label="AI weekly review" style={{ display: 'grid', gap: 10 }}>
@@ -235,7 +235,7 @@ export default function AccountShell({ overlay, onOpenOverlay, onCloseOverlay, d
             className="phase4-account-trigger"
             aria-expanded={menuOpen}
             aria-haspopup="menu"
-            aria-label={`${user.name}, ${user.userClass}, rank ${user.rank}`}
+            aria-label={accountAccessibilityLabel(user.name, user.userClass, user.rank)}
             onClick={() => setMenuOpen(open => !open)}
           >
             <span className="phase4-avatar">{initials(user.name)}</span>

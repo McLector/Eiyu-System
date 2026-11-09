@@ -119,7 +119,7 @@ it('keeps pending saves open and shows late failures in the dialog', async () =>
   await user.click(screen.getByRole('button', { name: 'SAVE' }));
   expect(screen.getByRole('button', { name: 'SAVING…' })).toBeDisabled();
   expect(screen.getByRole('textbox', { name: 'Display name' })).toBeDisabled();
-  expect(screen.getByRole('textbox', { name: 'Class' })).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: 'Perceived title' })).toBeDisabled();
   expect(store.saveProfile).toHaveBeenCalledTimes(1);
   await router.navigate(-1);
   expect(screen.getByRole('dialog', { name: 'EDIT DETAILS' })).toBeInTheDocument();
