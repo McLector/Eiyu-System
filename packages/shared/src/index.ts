@@ -9,6 +9,7 @@ export * from './logic/quest-genre';
 export * from './logic/format-error';
 export * from './logic/auth-copy';
 export * from './logic/web-copy';
+export * from './logic/weekly-allowance-copy';
 export * from './logic/heatmap';
 export * from './logic/history-calendar';
 export * from './logic/contrast';
