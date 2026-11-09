@@ -55,7 +55,51 @@ describe('generateWeeklySummaryNow', () => {
     expect((generateWeeklySummary as jest.Mock).mock.calls[0][0]).toBe('2026-08-31');
     expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ summary: 'a fresh paragraph', age_version: 1, consent_version: 2 }));
     expect(update.insert).not.toHaveBeenCalled();
-    expect(supabase.rpc).not.toHaveBeenCalled(); // no reservation call: the server counts inside the proxy
+    expect(supabase.rpc).not.toHaveBeenCalledWith('reserve_weekly_summary_regen', expect.anything()); // the server counts inside the proxy
+  });
+
+  describe('due days are written before the server counts them', () => {
+    beforeEach(() => {
+      (supabase.rpc as jest.Mock).mockResolvedValue({ data: null, error: null });
+      (supabase.from as jest.Mock).mockReturnValue(chainable({ data: [{ id: 'row-1' }], error: null }));
+    });
+
+    it('asks the database to write the scheduled days up to today once, before the review is requested', async () => {
+      const order: string[] = [];
+      (supabase.rpc as jest.Mock).mockImplementation(async (name: string) => { order.push(name); return { data: null, error: null }; });
+      (generateWeeklySummary as jest.Mock).mockImplementation(async () => { order.push('generate'); return 'a fresh paragraph'; });
+
+      await generateWeeklySummaryNow('user-1', 'UTC', THURSDAY);
+
+      expect(supabase.rpc).toHaveBeenCalledTimes(1);
+      expect(supabase.rpc).toHaveBeenCalledWith('ensure_habit_occurrences', { p_through_date: '2026-09-03' });
+      expect(order).toEqual(['ensure_habit_occurrences', 'generate']);
+    });
+
+    it('uses the account time zone for today, not the device zone', async () => {
+      // 2026-09-03 20:00 UTC is already Friday 2026-09-04 in Manila.
+      await generateWeeklySummaryNow('user-1', 'Asia/Manila', new Date('2026-09-03T20:00:00Z'));
+      expect(supabase.rpc).toHaveBeenCalledWith('ensure_habit_occurrences', { p_through_date: '2026-09-04' });
+    });
+
+    it('still writes the review when that call returns an error', async () => {
+      (supabase.rpc as jest.Mock).mockResolvedValue({ data: null, error: new Error('rpc down') });
+      await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).resolves.toBe('a fresh paragraph');
+      expect(generateWeeklySummary).toHaveBeenCalledTimes(1);
+    });
+
+    it('still writes the review when that call throws', async () => {
+      (supabase.rpc as jest.Mock).mockRejectedValue(new Error('network'));
+      await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).resolves.toBe('a fresh paragraph');
+    });
+
+    it('does not touch the database for someone who is not allowed to generate', async () => {
+      const access = jest.requireMock('../processing-access').requireDebriefAccess as jest.Mock;
+      access.mockRejectedValueOnce(new Error('not allowed'));
+      await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).rejects.toThrow('not allowed');
+      expect(supabase.rpc).not.toHaveBeenCalled();
+      expect(generateWeeklySummary).not.toHaveBeenCalled();
+    });
   });
 
   it('inserts the first review of the week when there is nothing to update', async () => {
