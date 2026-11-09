@@ -429,6 +429,10 @@ export function createAiProxyHandler(dependencies: AiProxyDependencies): (reques
       }
 
       const denial = quotaDeniedReason(begin);
+      if (denial === 'user_limit' && payload.action === 'weekly-summary') {
+        // The weekly review is limited per account-local week, not per day. The code is what the apps match on.
+        return json({ error: 'You have used both weekly reviews for this week.', code: 'weekly-summary-limit' }, 429, cors);
+      }
       if (denial) return json({ error: 'Your daily AI limit has been reached. Please try again later.' }, 429, cors);
       if (!isPlainObject(begin) || begin.allowed !== true || begin.attemptNumber !== 1) return unavailableResponse(cors);
       const ticket = parseExecutionTicket(begin, {requestId, executionId});
