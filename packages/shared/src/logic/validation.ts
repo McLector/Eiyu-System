@@ -8,6 +8,8 @@
  * 6-char password minimum).
  */
 
+import { PERCEIVED_TITLE_LABEL } from './profile-labels';
+
 export const MIN_PASSWORD_LENGTH = 6;
 export const MAX_DISPLAY_NAME_LENGTH = 80;
 export const PROFILE_TEXT_MAX_LENGTH = 80;
@@ -87,7 +89,7 @@ export function normalizeProfileEdit(input: ProfileEditInput, original?: Profile
     if (displayNameError) throw new Error(displayNameError);
   }
   if (userClassChanged) {
-    const userClassError = validateProfileText(userClass, 'Class');
+    const userClassError = validateProfileText(userClass, PERCEIVED_TITLE_LABEL);
     if (userClassError) throw new Error(userClassError);
   }
   return { displayName, userClass };
