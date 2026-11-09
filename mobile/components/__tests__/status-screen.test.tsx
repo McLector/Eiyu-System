@@ -1,5 +1,5 @@
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { initialUser, WEEKLY_REVIEW_COPY, type UserProfile, type WeeklyDayDatum } from '@eiyu/shared';
+import { initialUser, WeeklySummaryLimitError, WEEKLY_REVIEW_COPY, type UserProfile, type WeeklyDayDatum } from '@eiyu/shared';
 
 import { renderWithTheme } from '../ui/test-theme';
 
@@ -281,15 +281,32 @@ describe('StatusScreen WEEKLY', () => {
     await waitFor(() => expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent('A fresh paragraph.'));
   });
 
-  it('explains the daily regeneration cap in plain words', async () => {
-    mockRegenerateWeeklySummary.mockRejectedValue(new Error('regen cap reached'));
+  // What the app really receives: regenerateWeeklySummary turns the server's refusal into this typed error; the raw
+  // PostgrestError text is the one migration 030 raises. Both must read as the plain-words limit message.
+  it.each([
+    ['the typed limit error', () => new WeeklySummaryLimitError()],
+    ['the raw server refusal', () => Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' })],
+  ])('explains the daily regeneration cap in plain words for %s', async (_label, makeError) => {
+    mockRegenerateWeeklySummary.mockRejectedValue(makeError());
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
     await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
     expect(await screen.findByText(/used both regenerations for today/)).toBeOnTheScreen();
+    expect(screen.queryByText(/regeneration limit reached/)).toBeNull();
     expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent(summary);
+  });
+
+  it('does not call a different P0001 refusal the daily limit', async () => {
+    mockRegenerateWeeklySummary.mockRejectedValue(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }));
+    const user = userEvent.setup();
+    await mount();
+    await goto('WEEKLY');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
+    expect(await screen.findByText(/requested week is not the current account week/)).toBeOnTheScreen();
+    expect(screen.queryByText(/used both regenerations for today/)).toBeNull();
   });
 
   it('shows any other regeneration failure as it is', async () => {

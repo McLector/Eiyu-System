@@ -5,6 +5,34 @@ import {requireDebriefAccess, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess} 
 import { requireMailboxProof, MAILBOX_MESSAGE, type MailboxStatus } from './mailbox';
 import { authorizationForOwner } from '../supabase/authorization';
 
+/** The code on the error `regenerateWeeklySummary` throws when the day's regenerations are used up. Stable; the server's wording is not. */
+export const WEEKLY_SUMMARY_LIMIT_CODE = 'weekly-summary-limit';
+
+/** Thrown when the server refuses a regeneration because the limit is spent. The screens match on its code, not on text. */
+export class WeeklySummaryLimitError extends Error {
+  readonly code = WEEKLY_SUMMARY_LIMIT_CODE;
+  constructor(message = 'The weekly review regeneration limit has been reached.') {
+    super(message);
+    this.name = 'WeeklySummaryLimitError';
+  }
+}
+
+/**
+ * What the database says when a regeneration is refused for the limit. This is the one place that reads the server's
+ * wording: migration 030 raises 'daily summary regeneration limit reached' with P0001; 015 and 021 raised 'regen cap
+ * reached for week …', which a database that is not yet on 030 would still send. P0001 is shared by every deliberate
+ * refusal, so the code alone never says "limit".
+ */
+const SERVER_LIMIT_TEXT = /^(daily summary regeneration limit reached|regen cap reached)/;
+
+/** True for the limit refusal, whether it is already typed or still the raw server error. Anything else is false. */
+export function isWeeklySummaryLimitError(error: unknown): boolean {
+  if (error === null || typeof error !== 'object' || Array.isArray(error)) return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (code === WEEKLY_SUMMARY_LIMIT_CODE) return true;
+  return code === 'P0001' && typeof message === 'string' && SERVER_LIMIT_TEXT.test(message);
+}
+
 async function debriefContext(userId: string, kind: 'read' | 'generate') {
   const mailbox = await requireMailboxProof();
   if (mailbox.userId !== userId) throw new Error(MAILBOX_MESSAGE);
@@ -107,7 +135,7 @@ export async function regenerateWeeklySummary(
   const { error: reserveError } = await supabase.rpc('reserve_weekly_summary_regen', {
     p_week_start: weekStart,
   }).setHeader('Authorization', authorization);
-  if (reserveError) throw reserveError;
+  if (reserveError) throw isWeeklySummaryLimitError(reserveError) ? new WeeklySummaryLimitError((reserveError as { message?: string }).message) : reserveError;
 
   await checkAccess('generate', access, mailbox);
   const summary = await generateWeeklySummary(weekStart, {access, mailbox});
