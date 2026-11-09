@@ -2,7 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '../supabase/client';
 import { Stat } from '../types/eiyu';
 import {requireDebriefAccess, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess} from '../data/processing-access';
-import { requireMailboxProof, type MailboxStatus } from '../data/mailbox';
+import { requireMailboxProof, MAILBOX_MESSAGE, type MailboxStatus } from '../data/mailbox';
 import { authorizationForOwner } from '../supabase/authorization';
 
 interface AiProxyError {
@@ -102,6 +102,24 @@ async function invokeAiProxy<T>(body: Record<string, unknown>, authorization?: s
 
 export const MAX_SUGGESTED_STAGES = 6;
 
+/** What someone sees when stage suggestions are refused for access. The weekly review has its own wording for the same checks. */
+export const STAGE_SUGGESTION_ACCESS_MESSAGE = 'Stage suggestions need the 18+ box, the AI agreement and a verified email. Turn it on from the Status page.';
+export const STAGE_SUGGESTION_MAILBOX_MESSAGE = 'Verify your email to use stage suggestions.';
+
+/**
+ * The access checks are shared with the weekly review and speak in its words ("Weekly review needs…"). For stage
+ * suggestions the same refusals are restated about stage suggestions; any other failure passes through unchanged.
+ */
+async function inStageWords<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Error && error.message === PROCESSING_ACCESS_MESSAGE) throw new Error(STAGE_SUGGESTION_ACCESS_MESSAGE);
+    if (error instanceof Error && error.message === MAILBOX_MESSAGE) throw new Error(STAGE_SUGGESTION_MAILBOX_MESSAGE);
+    throw error;
+  }
+}
+
 /**
  * Ask the AI to break a chain into ordered stages. Same access rules as the weekly review: the 18+ box, the AI
  * agreement and a verified mailbox, checked before the request, pinned to the account that asked, and checked again
@@ -115,12 +133,12 @@ export async function suggestStages(
 ): Promise<string[]> {
   const name = questName.trim();
   if (!name) throw new Error('Give the chain a name first.');
-  const mailbox = await requireMailboxProof(expected?.mailbox);
-  const access = await requireDebriefAccess('generate', expected?.access);
-  if (mailbox.userId !== access.userId) throw new Error('Verify your email to access your weekly debrief.');
-  const authorization = await authorizationForOwner(access.userId, PROCESSING_ACCESS_MESSAGE);
-  await requireDebriefAccess('generate', access);
-  await requireMailboxProof(mailbox);
+  const mailbox = await inStageWords(() => requireMailboxProof(expected?.mailbox));
+  const access = await inStageWords(() => requireDebriefAccess('generate', expected?.access));
+  if (mailbox.userId !== access.userId) throw new Error(STAGE_SUGGESTION_MAILBOX_MESSAGE);
+  const authorization = await authorizationForOwner(access.userId, STAGE_SUGGESTION_ACCESS_MESSAGE);
+  await inStageWords(() => requireDebriefAccess('generate', access));
+  await inStageWords(() => requireMailboxProof(mailbox));
   const data = await invokeAiProxy<{ stages?: unknown }>({
     action: 'stage-breakdown',
     questName: name,
@@ -128,8 +146,8 @@ export async function suggestStages(
     processingAccess: {contractVersion: 1, ageVersion: access.ageVersion, mailboxVersion: access.mailboxVersion,
       consentVersion: access.consentVersion, authorityVersion: access.authorityVersion},
   }, authorization);
-  await requireDebriefAccess('generate', access);
-  await requireMailboxProof(mailbox);
+  await inStageWords(() => requireDebriefAccess('generate', access));
+  await inStageWords(() => requireMailboxProof(mailbox));
   const stages = Array.isArray(data?.stages)
     ? data.stages.filter((item): item is string => typeof item === 'string').map(item => item.trim()).filter(Boolean).slice(0, MAX_SUGGESTED_STAGES)
     : [];
