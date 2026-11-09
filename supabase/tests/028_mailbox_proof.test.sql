@@ -39,7 +39,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"d2800000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select is(public.get_mailbox_status()->>'verified','false','auto-confirmation and metadata grant no proof');
 select lives_ok($$select public.get_habits_for_date(current_date)$$,'unproved account retains quest reads');
-select throws_ok($$select public.reserve_weekly_summary_regen(current_date)$$,'EM001','Verify your email to access your weekly debrief.','legacy regen cannot bypass proof');
+select ok(to_regprocedure('public.reserve_weekly_summary_regen(date)') is null,'the legacy regeneration RPC is gone (069), so it cannot bypass proof');
 reset role;
 insert into public.weekly_summaries(user_id,week_start,summary) values('d2800000-0000-4000-8000-000000000001',date_trunc('week',current_date)::date-7,'Retained');
 set local role authenticated;

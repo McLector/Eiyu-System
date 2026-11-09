@@ -114,20 +114,25 @@ select is((pg_temp.ai_policy_begin('d2600000-0000-4000-8000-000000000002', 'week
 select is(public.ai_release_request('d2600000-0000-4000-8000-000000000201'), true, 'a weekly summary can be refunded');
 reset role;
 select is((select request_count from private.ai_user_daily_usage
-  where user_id = 'd2600000-0000-4000-8000-000000000002' and action = 'weekly-summary-initial'
-    and usage_date = (statement_timestamp() at time zone 'UTC')::date), 0, 'the weekly-summary-initial bucket is refunded');
+  where user_id = 'd2600000-0000-4000-8000-000000000002' and action = 'weekly-review-week'
+    and usage_date = current_date - (extract(isodow from current_date)::integer - 1)), 0, 'the weekly bucket (dated at the week start) is refunded');
 
--- A regeneration charges no per-user bucket, so refunding it touches nothing.
+-- A failed regeneration is refunded to the same weekly count as a failed first generation (P3a), and nothing else moves.
 insert into private.ai_user_daily_usage (user_id, usage_date, action, request_count)
-values ('d2600000-0000-4000-8000-000000000002', (statement_timestamp() at time zone 'UTC')::date, 'easy-versions', 1);
+values ('d2600000-0000-4000-8000-000000000002', (statement_timestamp() at time zone 'UTC')::date, 'easy-versions', 1),
+  ('d2600000-0000-4000-8000-000000000002', current_date - (extract(isodow from current_date)::integer - 1), 'weekly-review-week', 1)
+on conflict (user_id, usage_date, action) do update set request_count = excluded.request_count;
 insert into private.ai_logical_requests (request_id, user_id, action, request_class, account_date, week_start)
 values ('d2600000-0000-4000-8000-000000000202', 'd2600000-0000-4000-8000-000000000002', 'weekly-summary', 'regeneration',
   (statement_timestamp() at time zone 'UTC')::date, current_date - (extract(isodow from current_date)::integer - 1));
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-select is(public.ai_release_request('d2600000-0000-4000-8000-000000000202'), false, 'a regeneration has no bucket to refund');
+select is(public.ai_release_request('d2600000-0000-4000-8000-000000000202'), true, 'a failed regeneration is refunded');
 reset role;
+select is((select request_count from private.ai_user_daily_usage
+  where user_id = 'd2600000-0000-4000-8000-000000000002' and action = 'weekly-review-week'
+    and usage_date = current_date - (extract(isodow from current_date)::integer - 1)), 0, 'its weekly count is given back');
 select is((select sum(request_count)::integer from private.ai_user_daily_usage
   where user_id = 'd2600000-0000-4000-8000-000000000002' and action = 'easy-versions'), 1, 'refunding a regeneration leaves other buckets alone');
 

@@ -90,7 +90,7 @@ select is(pg_temp.try($$select public.ai_prepare_execution_result('d5500000-0000
 select is(pg_temp.try($$select public.ai_settle_execution('d5500000-0000-4000-8000-000000000201',1,'completed')::text$$),'true','settled');
 reset role;
 select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','stage-breakdown'),1,'the request is counted in the stage-breakdown bucket');
-select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','weekly-summary-initial'),0,'and not in the weekly review bucket');
+select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','weekly-review-week'),0,'and not in the weekly review bucket');
 select is((select attempt_count from private.ai_logical_requests where request_id='d5500000-0000-4000-8000-000000000101'),2,
  'both provider attempts were counted on the request');
 set local role service_role;
@@ -108,7 +108,7 @@ select is(pg_temp.try($$select (public.ai_admit_execution('d5500000-0000-4000-80
 select is(pg_temp.try($$select public.ai_release_request('d5500000-0000-4000-8000-000000000101')::text$$),'true','a failed request can be refunded');
 reset role;
 select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','stage-breakdown'),1,'the refund lowered the stage-breakdown bucket');
-select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','weekly-summary-initial'),1,'and left the weekly bucket alone');
+select is(pg_temp.bucket('d5500000-0000-4000-8000-000000000001','weekly-review-week'),1,'and left the weekly bucket alone');
 set local role service_role;
 select is(pg_temp.stage('d5500000-0000-4000-8000-000000000001','d5500000-0000-4000-8000-000000000110','d5500000-0000-4000-8000-000000000210'),
  'true','after the refund the person can ask again');

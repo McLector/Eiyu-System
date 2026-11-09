@@ -24,9 +24,18 @@ update private.ai_quota_config set max_user_requests_per_action=100,
  max_provider_attempts=coalesce((select attempt_count from private.ai_provider_daily_usage where usage_date=current_date),0)+20;
 select private.prune_ai_execution_details();
 select is(private.open_ai_admission(),1::bigint,'real successful maintenance warms admission');
-create function pg_temp.retention_admit(r uuid,e uuid) returns jsonb language sql as $$
- select public.ai_admit_execution('d3500000-0000-4000-8000-000000000001','weekly-summary',r,date_trunc('week',current_date)::date,e,1);
+-- The weekly limit is its own fixed 2 (069), so the headroom above cannot lift it. Clear this rollback fixture's weekly
+-- count before each admission instead; it is the only weekly count this person has.
+create function pg_temp.clear_weekly() returns void language sql security definer set search_path='' as $$
+ delete from private.ai_user_daily_usage where user_id='d3500000-0000-4000-8000-000000000001' and action='weekly-review-week';
 $$;
+alter function pg_temp.clear_weekly() owner to postgres;
+grant execute on function pg_temp.clear_weekly() to service_role;
+create function pg_temp.retention_admit(r uuid,e uuid) returns jsonb language plpgsql as $$
+begin
+ perform pg_temp.clear_weekly();
+ return public.ai_admit_execution('d3500000-0000-4000-8000-000000000001','weekly-summary',r,date_trunc('week',current_date)::date,e,1);
+end;$$;
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 select is((pg_temp.retention_admit('d3500000-0000-4000-8000-000000000101','d3500000-0000-4000-8000-000000000201')->>'allowed')::boolean,true,'admit future expired unknown record');

@@ -255,5 +255,13 @@ select ok(
  and not exists(select 1 from pg_trigger where tgname='track_tracker_retention' and not tgisinternal)
  and not has_table_privilege('authenticated','private.tracker_open_settings','SELECT'),
  '065 open tracker settings, pause window and retention-off exist');
+select ok(
+ to_regprocedure('public.get_weekly_review_allowance()') is not null
+ and to_regprocedure('public.reserve_weekly_summary_regen(date)') is null
+ and has_function_privilege('authenticated','public.get_weekly_review_allowance()','EXECUTE')
+ and not has_function_privilege('anon','public.get_weekly_review_allowance()','EXECUTE')
+ and exists(select 1 from pg_constraint where conrelid='private.ai_user_daily_usage'::regclass and conname='ai_user_daily_usage_weekly_cap')
+ and pg_get_functiondef('private.ai_begin_request_before_age(uuid,text,uuid,date)'::regprocedure) like '%weekly-review-week%',
+ '069 weekly review allowance: 2 a week, allowance read, old reservation RPC gone');
 select * from finish();
 rollback;

@@ -111,7 +111,7 @@ select is((select result from extensions.dblink('processing_writer',$sql$
   'd3200000-0000-4000-8000-000000000001',1,3,0,1)->>'consentVersion'
 $sql$) as r(result text)),'4','purpose regrant has a new explicit revision');
 select is((select result from extensions.dblink('processing_writer',
- $$select public.reserve_weekly_summary_regen(date_trunc('week',current_date)::date)$$) as r(result integer)),1,'first existing daily regeneration slot reserved');
+ $$select (public.get_weekly_review_allowance()->>'used')::integer$$) as r(result integer)),1,'the request admitted earlier is counted once in the week');
 select extensions.dblink_exec('processing_writer','commit');
 select extensions.dblink_exec('processing_locker',$sql$
  begin;set local role service_role;set local "request.jwt.claim.role"='service_role';
