@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import {
   STAT_COLORS, STATS, RANK_CONFIG, tintSecondaryText, type Stat, type UserProfile,
-  fetchWeeklyReview, fetchOrCreateWeeklySummary, regenerateWeeklySummary, formatError,
+  fetchWeeklyReview, fetchOrCreateWeeklySummary, regenerateWeeklySummary, isWeeklySummaryLimitError, formatError,
   subscribeMailboxChanges, MAILBOX_MESSAGE,
   fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus,
   subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess,
@@ -81,10 +81,9 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
       if (revision.current === current) queryClient.setQueryData(['weeklySummary', userId], nextSummary);
     } catch (err) {
       if (revision.current !== current) return;
-      const message = formatError(err);
-      setRegenerateError(message.includes('regen cap reached')
+      setRegenerateError(isWeeklySummaryLimitError(err)
         ? "You've used both regenerations for today — more tomorrow"
-        : message);
+        : formatError(err));
     } finally {
       setRegenerating(false);
     }

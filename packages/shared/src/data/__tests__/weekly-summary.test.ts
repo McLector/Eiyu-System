@@ -1,4 +1,4 @@
-import { regenerateWeeklySummary } from '../weekly-summary';
+import { regenerateWeeklySummary, isWeeklySummaryLimitError, WeeklySummaryLimitError, WEEKLY_SUMMARY_LIMIT_CODE } from '../weekly-summary';
 import { supabase } from '../../supabase/client';
 import { generateWeeklySummary } from '../../ai/suggestions';
 
@@ -90,14 +90,25 @@ describe('regenerateWeeklySummary', () => {
       // report "did not throw" even though regenerateWeeklySummary rethrows
       // it correctly. Object.assign onto a real Error keeps both the
       // message-based matcher and the .code property realistic.
-      error: Object.assign(new Error('regen cap reached for week 2026-08-31'), { code: 'P0001' }),
+      // The text migration 030 raises today (backend/supabase/030_authoritative_ai_quotas.sql, reserve_weekly_summary_regen).
+      error: Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' }),
     }));
 
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toThrow('regen cap reached');
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toMatchObject({ code: 'P0001' });
-    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toThrow('daily summary regeneration limit reached');
+    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toMatchObject({ code: WEEKLY_SUMMARY_LIMIT_CODE });
+    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toBeInstanceOf(WeeklySummaryLimitError);
+    expect(supabase.rpc).toHaveBeenCalledTimes(3);
     expect(generateWeeklySummary).not.toHaveBeenCalled();
     expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('passes any other reservation failure on unchanged, so only the limit gets the limit wording', async () => {
+    const other = Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' });
+    (supabase.rpc as jest.Mock).mockReturnValue(chainable({ data: null, error: other }));
+    const failure = await regenerateWeeklySummary('user-1', 'UTC', now).catch(error => error);
+    expect(failure).toBe(other);
+    expect(failure).not.toBeInstanceOf(WeeklySummaryLimitError);
+    expect(generateWeeklySummary).not.toHaveBeenCalled();
   });
 
   it('throws if the final update fails after a successful generation', async () => {
@@ -113,5 +124,37 @@ describe('regenerateWeeklySummary', () => {
     });
 
     await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toThrow('update failed');
+  });
+});
+
+describe('isWeeklySummaryLimitError', () => {
+  it('recognises the limit the server raises today, by its text and code', () => {
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' }))).toBe(true);
+    expect(isWeeklySummaryLimitError({ message: 'daily summary regeneration limit reached', code: 'P0001' })).toBe(true);
+  });
+
+  it('recognises the typed error by its own code, whatever its text says', () => {
+    expect(isWeeklySummaryLimitError(new WeeklySummaryLimitError())).toBe(true);
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('reworded'), { code: WEEKLY_SUMMARY_LIMIT_CODE }))).toBe(true);
+  });
+
+  it('still recognises the wording older migrations raised (015, 021), which a database not yet on 030 would send', () => {
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('regen cap reached for week 2026-08-31'), { code: 'P0001' }))).toBe(true);
+  });
+
+  it('is false for other server failures, including other P0001 errors', () => {
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }))).toBe(false);
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('weekly summary reservation was already consumed'), { code: 'P0001' }))).toBe(false);
+    expect(isWeeklySummaryLimitError(new Error('Network request failed'))).toBe(false);
+  });
+
+  it('is false when the limit wording turns up under a different code', () => {
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('daily summary regeneration limit reached'), { code: '42501' }))).toBe(false);
+  });
+
+  it('is false for things that are not errors at all', () => {
+    for (const value of [null, undefined, 'daily summary regeneration limit reached', 42, {}, []]) {
+      expect(isWeeklySummaryLimitError(value)).toBe(false);
+    }
   });
 });

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager, focusManager } from '@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
-import { initialUser } from '@eiyu/shared';
+import { initialUser, WeeklySummaryLimitError } from '@eiyu/shared';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -217,16 +217,37 @@ describe('web Status weekly review', () => {
     await waitFor(() => expect(screen.getByRole('table', { name: /weekly activity/i })).toBeInTheDocument());
   });
 
-  it('preserves the server-side two-regeneration limit in the web controls', async () => {
+  // What the app really receives: regenerateWeeklySummary turns the server's refusal into the typed error, and the raw
+  // PostgrestError text is the one migration 030 raises. Both must read as the plain-words limit message.
+  it.each([
+    ['the typed limit error', () => new WeeklySummaryLimitError()],
+    ['the raw server refusal', () => Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' })],
+  ])('preserves the server-side two-regeneration limit in the web controls for %s', async (_label, makeError) => {
     const interaction = userEvent.setup();
     renderStatus();
     await interaction.click(screen.getByRole('tab', { name: 'WEEKLY REVIEW' }));
     expect(await screen.findByText('A cached weekly reading.')).toBeInTheDocument();
-    store.regenerateWeeklySummary.mockRejectedValueOnce(new Error('regen cap reached'));
+    store.regenerateWeeklySummary.mockRejectedValueOnce(makeError());
 
     await interaction.click(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("You've used both regenerations for today");
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("You've used both regenerations for today");
+    expect(alert).not.toHaveTextContent('regeneration limit reached');
+  });
+
+  it('does not call a different P0001 refusal the daily limit', async () => {
+    const interaction = userEvent.setup();
+    renderStatus();
+    await interaction.click(screen.getByRole('tab', { name: 'WEEKLY REVIEW' }));
+    expect(await screen.findByText('A cached weekly reading.')).toBeInTheDocument();
+    store.regenerateWeeklySummary.mockRejectedValueOnce(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }));
+
+    await interaction.click(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('requested week is not the current account week');
+    expect(alert).not.toHaveTextContent('used both regenerations');
   });
   describe('the Turn on AI weekly review card', () => {
     const off = {contractVersion: 1, userId: 'user-1', ageVersion: 1, consentVersion: 1, authorityVersion: 0, mailboxVersion: 1,

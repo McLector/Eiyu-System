@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
-import { fetchOrCreateWeeklySummary, formatError, regenerateWeeklySummary, subscribeMailboxChanges, MAILBOX_MESSAGE } from '@eiyu/shared';
+import { fetchOrCreateWeeklySummary, formatError, regenerateWeeklySummary, isWeeklySummaryLimitError, subscribeMailboxChanges, MAILBOX_MESSAGE } from '@eiyu/shared';
 import {fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus, subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess} from '@eiyu/shared';
 import { MailboxVerification } from './mailbox-verification';
 import {DebriefConsent} from './debrief-consent';
@@ -74,8 +74,7 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
       if (revision.current === current) setSummary(next);
     } catch (err) {
       if (revision.current !== current) return;
-      const message = formatError(err);
-      setRegenerateError(message.includes('regen cap reached') ? "You've used both regenerations for today — more tomorrow" : message);
+      setRegenerateError(isWeeklySummaryLimitError(err) ? "You've used both regenerations for today — more tomorrow" : formatError(err));
     } finally {
       if (revision.current === current) setRegenerating(false);
     }
