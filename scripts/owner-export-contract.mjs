@@ -2,6 +2,7 @@
 //
 //   node scripts/owner-export-contract.mjs --check   [--container NAME]   fail if anything drifted (default)
 //   node scripts/owner-export-contract.mjs --write   [--container NAME]   regenerate both files from the database
+//   Either form also takes [--database NAME] (default postgres) to read a scratch database in the same container.
 //
 // Source of truth: private.owner_export_manifest() in the local Postgres container (Docker, read-only query).
 // Generated files: scripts/fixtures/owner-export-manifest.json and the OWNER_EXPORT_SECTION_FIELDS constant
@@ -38,13 +39,18 @@ if (!/^[A-Za-z0-9_.-]+$/.test(container)) {
   console.error('The container name may only contain letters, digits, underscore, dot and dash.');
   process.exit(2);
 }
+const database = option('--database', 'postgres');
+if (!/^[A-Za-z0-9_]+$/.test(database)) {
+  console.error('The database name may only contain letters, digits and underscore.');
+  process.exit(2);
+}
 const docker = process.env.DOCKER_CLI ?? (existsSync(WINDOWS_DOCKER) ? WINDOWS_DOCKER : 'docker');
 
 function psql(sql) {
   try {
     return execFileSync(
       docker,
-      ['exec', '-i', container, 'psql', '-X', '-qAt', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+      ['exec', '-i', container, 'psql', '-X', '-qAt', '-U', 'postgres', '-d', database, '-v', 'ON_ERROR_STOP=1', '-c', sql],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000, maxBuffer: 16 * 1024 * 1024 },
     ).trim();
   } catch (error) {
