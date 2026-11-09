@@ -32,6 +32,7 @@ vi.mock('recharts', () => ({
   Radar: () => <div />,
   PolarGrid: () => <div />,
   PolarAngleAxis: () => <div />,
+  PolarRadiusAxis: () => <div />,
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Tooltip: () => <div />,
 }));

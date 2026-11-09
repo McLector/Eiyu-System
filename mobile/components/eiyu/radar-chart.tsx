@@ -1,8 +1,7 @@
 import Svg, { Circle, Line, Polygon, Text as SvgText } from 'react-native-svg';
 
-import { STAT_COLORS, STATS } from '@eiyu/shared';
+import { radarFraction, STAT_COLORS, STATS, type Stat } from '@eiyu/shared';
 import { fonts } from '@/constants/eiyu-theme';
-import { Stat } from '@eiyu/shared';
 
 function pointAt(cx: number, cy: number, r: number, index: number, count: number) {
   const angle = (index * 2 * Math.PI) / count - Math.PI / 2;
@@ -31,7 +30,7 @@ export function RadarChart({
   const rings = [0.25, 0.5, 0.75, 1];
 
   const dataPoints = STATS.map((stat, i) =>
-    pointAt(cx, cy, radius * Math.min(values[stat], maxValue) / maxValue, i, count)
+    pointAt(cx, cy, radius * radarFraction(values[stat], maxValue), i, count)
   );
   const dataPolygon = dataPoints.map(p => `${p.x},${p.y}`).join(' ');
 
