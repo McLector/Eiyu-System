@@ -80,8 +80,8 @@ describe('owner export contract against the database manifest',()=>{
  });
 
  describe('a document taken from a real snapshot of an account created after the age rule was removed',()=>{
-  // Generated once from public.owner_export_snapshot on the local database for a synthetic account (example.invalid
-  // address, synthetic ids). It proves the validator accepts what the database really produces, not only what the
+  // Generated from public.owner_export_snapshot on a local clone (migration 071 applied) for a synthetic account
+  // (example.invalid address, synthetic ids) that has one daily quest, one skill and the XP it earned. It proves the validator accepts what the database really produces, not only what the
   // tests build by hand.
   const snapshot=require('./fixtures/owner-export-post066.json') as OwnerExportDocument;
   it('is accepted',()=>{
@@ -90,6 +90,10 @@ describe('owner export contract against the database manifest',()=>{
   it('has exactly a name and a time zone in its signup and one Terms row',()=>{
    expect(Object.keys(snapshot.account.signup).sort()).toEqual(['displayName','timeZone']);
    expect(snapshot.sections['private.terms_acceptance']).toHaveLength(1);
+  });
+  it('carries the skill and its XP ledger row',()=>{
+   expect(snapshot.sections['public.skills']).toHaveLength(1);
+   expect(snapshot.sections['public.skill_xp_events']).toHaveLength(1);
   });
   it('is rejected for any other owner',()=>{
    expect(isOwnerExportDocument(snapshot,'e5200000-0000-4000-8000-0000000000ff')).toBe(false);

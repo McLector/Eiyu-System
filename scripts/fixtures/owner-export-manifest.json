@@ -680,6 +680,33 @@
       ],
       "exclude": [],
       "scope": "owner"
+    },
+    {
+      "table": "public.skills",
+      "export": [
+        "id",
+        "user_id",
+        "habit_id",
+        "name",
+        "tracking",
+        "xp",
+        "created_at",
+        "updated_at"
+      ],
+      "exclude": [],
+      "scope": "owner"
+    },
+    {
+      "table": "public.skill_xp_events",
+      "export": [
+        "completion_id",
+        "skill_id",
+        "user_id",
+        "xp",
+        "created_at"
+      ],
+      "exclude": [],
+      "scope": "owner"
     }
   ],
   "foreignKeys": [
@@ -877,6 +904,26 @@
     },
     {
       "source": "public.profiles",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "source": "public.skill_xp_events",
+      "definition": "FOREIGN KEY (completion_id) REFERENCES public.habit_completions(id) ON DELETE CASCADE"
+    },
+    {
+      "source": "public.skill_xp_events",
+      "definition": "FOREIGN KEY (skill_id) REFERENCES public.skills(id) ON DELETE CASCADE"
+    },
+    {
+      "source": "public.skill_xp_events",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "source": "public.skills",
+      "definition": "FOREIGN KEY (habit_id) REFERENCES public.habits(id) ON DELETE CASCADE"
+    },
+    {
+      "source": "public.skills",
       "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
     },
     {

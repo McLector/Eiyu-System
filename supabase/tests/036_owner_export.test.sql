@@ -54,7 +54,7 @@ select is(pg_temp.export_a()->'sections'->'private.processing_consent_events'->0
 -- private.tracker_purpose_authority added by the tracker export manifest, plus
 -- private.authority_review_requests (the owner's own review requests, 060) and
 -- private.tracker_retention_state (the owner's own retention dates, 061), plus private.terms_acceptance (066).
-select is((select count(*) from jsonb_object_keys(pg_temp.export_a()->'sections')),39::bigint,'all owner and indirect sections explicitly classified');
+select is((select count(*) from jsonb_object_keys(pg_temp.export_a()->'sections')),41::bigint,'all owner and indirect sections explicitly classified');
 select is(public.owner_export_check('e3600000-0000-4000-8000-000000000001','e3600000-0000-4000-8000-000000000011',1),true,'fresh same-session proof permits confirmation');
 select is(public.owner_export_check('e3600000-0000-4000-8000-000000000001','e3600000-0000-4000-8000-000000000011',2),false,'mismatched mailbox revision refuses confirmation');
 update private.mailbox_state set verified_version=null where user_id='e3600000-0000-4000-8000-000000000001';

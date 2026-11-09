@@ -406,5 +406,22 @@ export const OWNER_EXPORT_SECTION_FIELDS:Readonly<Record<string,readonly string[
     "user_id",
     "version",
     "accepted_at"
+  ],
+  "public.skills": [
+    "id",
+    "user_id",
+    "habit_id",
+    "name",
+    "tracking",
+    "xp",
+    "created_at",
+    "updated_at"
+  ],
+  "public.skill_xp_events": [
+    "completion_id",
+    "skill_id",
+    "user_id",
+    "xp",
+    "created_at"
   ]
 };

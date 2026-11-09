@@ -263,5 +263,13 @@ select ok(
  and exists(select 1 from pg_constraint where conrelid='private.ai_user_daily_usage'::regclass and conname='ai_user_daily_usage_weekly_cap')
  and pg_get_functiondef('private.ai_begin_request_before_age(uuid,text,uuid,date)'::regprocedure) like '%weekly-review-week%',
  '069 weekly review allowance: 2 a week, allowance read, old reservation RPC gone');
+select ok(
+ to_regclass('public.skills') is not null and to_regclass('public.skill_xp_events') is not null
+ and exists(select 1 from pg_trigger where tgname='habit_completions_award_skill_xp' and tgrelid='public.habit_completions'::regclass and not tgisinternal)
+ and exists(select 1 from pg_trigger where tgname='skill_xp_events_apply' and tgrelid='public.skill_xp_events'::regclass and not tgisinternal)
+ and to_regprocedure('private.save_tracker_habit_before_skills(uuid,boolean,text,jsonb)') is not null
+ and not has_table_privilege('authenticated','public.skills','INSERT') and not has_table_privilege('authenticated','public.skill_xp_events','DELETE')
+ and has_table_privilege('authenticated','public.skills','SELECT'),
+ '071 skills: tables, award trigger, ledger trigger, quest save wrapper, read-only for clients');
 select * from finish();
 rollback;
