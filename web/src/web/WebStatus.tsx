@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import {
   radarScaleMax, STAT_COLORS, STATS, RANK_CONFIG, tintSecondaryText, type Stat, type UserProfile,
-  fetchWeeklyReview, fetchOrCreateWeeklySummary, regenerateWeeklySummary, isWeeklySummaryLimitError, formatError,
+  fetchWeeklyReview, generateWeeklySummaryNow, fetchWeeklyReviewAllowance, isWeeklySummaryLimitError, formatError,
+  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE,
   subscribeMailboxChanges, MAILBOX_MESSAGE,
   fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus,
   subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess,
@@ -22,8 +23,9 @@ interface Props { darkMode: boolean; }
 
 function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
   const [expanded, setExpanded] = useState(false);
-  const [regenerating, setRegenerating] = useState(false);
-  const [regenerateError, setRegenerateError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const generatingNow = useRef(false);
   const [mailboxGate, setMailboxGate] = useState(false);
   const [processing, setProcessing] = useState<ProcessingAccess | null>(null);
   const queryClient = useQueryClient();
@@ -37,8 +39,8 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
       if (signal.aborted || revision.current !== current) throw new Error('Permission check changed.');
       if (access.userId !== userId) throw new Error(PROCESSING_ACCESS_MESSAGE);
       setProcessing(access);
-      if (access.canGenerateDebrief) return fetchOrCreateWeeklySummary(userId, timeZone);
-      if (access.canReadDebrief) return fetchSavedWeeklySummary(userId, timeZone);
+      // Opening only reads. A review is written when the person taps Generate, never on open.
+      if (access.canGenerateDebrief || access.canReadDebrief) return fetchSavedWeeklySummary(userId, timeZone);
       const mailbox = await fetchMailboxStatus();
       if (signal.aborted || revision.current !== current || mailbox.userId !== userId) throw new Error(PROCESSING_ACCESS_MESSAGE);
       throw new Error(!mailbox.verified ? MAILBOX_MESSAGE : PROCESSING_ACCESS_MESSAGE);
@@ -47,6 +49,16 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
     staleTime: 0,
     refetchOnMount: 'always',
   });
+  const canGenerate = !!processing?.canGenerateDebrief;
+  // How many of this week's reviews are used, as the server counts them. A failed re-read hides the old number rather than
+  // showing one that may be stale.
+  const allowanceQuery = useQuery({
+    queryKey: ['weeklyAllowance', userId],
+    queryFn: () => fetchWeeklyReviewAllowance(),
+    enabled: !!userId && canGenerate,
+    staleTime: 0,
+  });
+  const allowance = allowanceQuery.isError ? undefined : allowanceQuery.data;
   const mailboxError = !!error && formatError(error).includes(MAILBOX_MESSAGE);
   const rechecking = isPending || isFetching || fetchStatus === 'paused';
   useEffect(() => {
@@ -71,21 +83,25 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
   const isLong = text.length > SHORT_LIMIT;
   const displayed = expanded || !isLong ? text : text.slice(0, SHORT_LIMIT).trimEnd() + '…';
 
-  const handleRegenerate = async () => {
-    if (regenerating || !summary || !processing?.canGenerateDebrief) return;
+  const hasReview = typeof summary === 'string';
+  const canTap = canGenerate && !generating && !rechecking && !!allowance && allowance.remaining > 0 && !allowanceQuery.isFetching;
+
+  const handleGenerate = async () => {
+    if (generatingNow.current || !canTap) return;
+    generatingNow.current = true;
     const current = revision.current;
-    setRegenerating(true);
-    setRegenerateError(null);
+    setGenerating(true);
+    setGenerateError(null);
     try {
-      const nextSummary = await regenerateWeeklySummary(userId, timeZone);
-      if (revision.current === current) queryClient.setQueryData(['weeklySummary', userId], nextSummary);
+      const next = await generateWeeklySummaryNow(userId, timeZone);
+      if (revision.current === current) queryClient.setQueryData(['weeklySummary', userId], next);
     } catch (err) {
-      if (revision.current !== current) return;
-      setRegenerateError(isWeeklySummaryLimitError(err)
-        ? "You've used both regenerations for today — more tomorrow"
-        : formatError(err));
+      if (revision.current === current) setGenerateError(isWeeklySummaryLimitError(err) ? WEEKLY_LIMIT_MESSAGE : formatError(err));
     } finally {
-      setRegenerating(false);
+      generatingNow.current = false;
+      setGenerating(false);
+      // Whatever happened, read the count again: a refused or failed try is given back by the server, so it may not have moved.
+      void queryClient.invalidateQueries({ queryKey: ['weeklyAllowance', userId] });
     }
   };
 
@@ -97,13 +113,13 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
         </span>
         <span style={{ flex: 1, fontFamily: 'Rajdhani', fontSize: 12, fontWeight: 700, color: 'var(--c-accent-text)', letterSpacing: '0.1em' }}>WEEKLY DEBRIEF</span>
         <button
-          onClick={() => void handleRegenerate()}
-          disabled={regenerating || isPending || isFetching || !summary || !processing?.canGenerateDebrief}
-          aria-label="Regenerate weekly summary"
+          onClick={() => void handleGenerate()}
+          disabled={!canTap}
+          aria-label={hasReview ? 'Regenerate weekly review' : 'Generate weekly review'}
           className="btn-secondary"
           style={{ minHeight: 30, padding: '4px 10px', fontSize: 11 }}
         >
-          {regenerating ? 'REGENERATING…' : '↻ REGENERATE'}
+          {generating ? 'GENERATING…' : hasReview ? '↻ REGENERATE' : 'GENERATE REVIEW'}
         </button>
       </div>
       {processing && <DebriefConsent userId={userId} access={processing} onChanged={setProcessing}/>}
@@ -118,8 +134,20 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
         </div>
       ) : (
         <>
-          {!processing?.canGenerateDebrief && <p>AI permission is off. Ordinary quests remain available. Saved debriefs appear here when reading is permitted.</p>}
-          {regenerateError && <p role="alert" style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-danger)', lineHeight: 1.5, margin: '0 0 6px' }}>{regenerateError}</p>}
+          {!canGenerate && <p>AI permission is off. Ordinary quests remain available. Saved debriefs appear here when reading is permitted.</p>}
+          {canGenerate && (allowance ? (
+            <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-dim-flat)', lineHeight: 1.5, margin: '0 0 6px' }}>{weeklyAllowanceLine(allowance)}</p>
+          ) : allowanceQuery.isError ? (
+            <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-dim-flat)', lineHeight: 1.5, margin: '0 0 6px' }}>
+              {formatError(allowanceQuery.error)}{' '}
+              <button className="btn-secondary" aria-label="Retry weekly review count" onClick={() => void allowanceQuery.refetch()} style={{ minHeight: 24, padding: '2px 8px', fontSize: 11 }}>RETRY</button>
+            </p>
+          ) : null)}
+          {canGenerate && allowance?.remaining === 0 && generateError !== WEEKLY_LIMIT_MESSAGE && (
+            <p style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-muted-flat)', lineHeight: 1.5, margin: '0 0 6px' }}>{WEEKLY_LIMIT_MESSAGE}</p>
+          )}
+          {generateError && <p role="alert" style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-danger)', lineHeight: 1.5, margin: '0 0 6px' }}>{generateError}</p>}
+          {canGenerate && !hasReview && <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--c-muted-flat)', lineHeight: 1.6, margin: 0 }}>{WEEKLY_EMPTY_MESSAGE}</p>}
           <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--c-muted-flat)', lineHeight: 1.6, margin: 0 }}>
             {displayed}
           </p>
