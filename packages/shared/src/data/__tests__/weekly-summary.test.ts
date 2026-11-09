@@ -1,4 +1,5 @@
-import { regenerateWeeklySummary, isWeeklySummaryLimitError, WeeklySummaryLimitError, WEEKLY_SUMMARY_LIMIT_CODE } from '../weekly-summary';
+import * as weekly from '../weekly-summary';
+import { generateWeeklySummaryNow, fetchWeeklyReviewAllowance, isWeeklySummaryLimitError, WeeklySummaryLimitError, WEEKLY_SUMMARY_LIMIT_CODE } from '../weekly-summary';
 import { supabase } from '../../supabase/client';
 import { generateWeeklySummary } from '../../ai/suggestions';
 
@@ -20,15 +21,12 @@ jest.mock('../../supabase/client', () => ({
   },
 }));
 
-/** Minimal chainable Postgrest-builder stand-in: every filter method returns
- * itself, and the object resolves (via `then`) to the given result — same
- * shape a real supabase-js query builder resolves to when awaited. */
+/** A chainable Postgrest-builder stand-in that resolves to the given result and records what it was asked to do. */
 function chainable(result: { data?: unknown; error: unknown }) {
   const builder: any = {
     select: jest.fn(() => builder),
     eq: jest.fn(() => builder),
-    gte: jest.fn(() => builder),
-    lt: jest.fn(() => builder),
+    insert: jest.fn(() => builder),
     update: jest.fn(() => builder),
     setHeader: jest.fn(() => builder),
     then: (resolve: (v: typeof result) => void) => Promise.resolve(result).then(resolve),
@@ -36,125 +34,148 @@ function chainable(result: { data?: unknown; error: unknown }) {
   return builder;
 }
 
-describe('regenerateWeeklySummary', () => {
-  // Thursday — mondayOfWeek(now) must resolve to 2026-08-31.
-  const now = new Date('2026-09-03T12:00:00Z');
+const THURSDAY = new Date('2026-09-03T12:00:00Z'); // the week of Monday 2026-08-31 in UTC
 
+describe('generateWeeklySummaryNow', () => {
   beforeEach(() => {
     (supabase.rpc as jest.Mock).mockReset();
     (supabase.from as jest.Mock).mockReset();
-    (generateWeeklySummary as jest.Mock).mockClear();
+    (generateWeeklySummary as jest.Mock).mockReset();
+    (generateWeeklySummary as jest.Mock).mockResolvedValue('a fresh paragraph');
   });
 
-  it('reserves a regen slot, generates from the metadata-only command and saves a new summary', async () => {
-    (supabase.rpc as jest.Mock).mockImplementation((name: string) => name === 'read_history_range'
-      ? chainable({ data: { habits: [{ id: 'h1', name: 'Read', stat: 'INT' }], recurring_totals: { INT: 1 }, rows: [
-        { source_habit_id: 'h1', historical_date: '2026-09-03', habit_name: 'Read', stat: 'INT', quest_type: 'habit', scheduled: true, completion_kind: 'full' },
-      ] }, error: null })
-      : chainable({ data: 1, error: null }));
-    (supabase.from as jest.Mock).mockImplementation((table: string) => {
-      if (table === 'habits') {
-        return chainable({ data: [{ id: 'h1', name: 'Read', stat: 'INT' }], error: null });
-      }
-      if (table === 'habit_completions') {
-        return chainable({ data: [{ habit_id: 'h1', kind: 'full' }], error: null });
-      }
-      if (table === 'deleted_habit_history') {
-        return chainable({ data: [], error: null });
-      }
-      if (table === 'weekly_summaries') {
-        return chainable({ error: null });
-      }
-      throw new Error(`unexpected table ${table}`);
-    });
+  it('generates once for the current week and updates the saved review', async () => {
+    const update = chainable({ data: [{ id: 'row-1' }], error: null });
+    (supabase.from as jest.Mock).mockReturnValue(update);
 
-    const result = await regenerateWeeklySummary('user-1', 'UTC', now);
+    const result = await generateWeeklySummaryNow('user-1', 'UTC', THURSDAY);
 
     expect(result).toBe('a fresh paragraph');
-    expect(supabase.rpc).toHaveBeenCalledWith('reserve_weekly_summary_regen', {
-      p_week_start: '2026-08-31',
-    });
     expect(generateWeeklySummary).toHaveBeenCalledTimes(1);
-    expect(generateWeeklySummary).toHaveBeenCalledWith('2026-08-31', expect.anything());
-    expect((supabase.rpc as jest.Mock).mock.calls.map(c => c[0])).not.toContain('read_history_range');
-    expect((supabase.from as jest.Mock).mock.calls.some(([t]) => t === 'weekly_summaries')).toBe(true);
+    expect((generateWeeklySummary as jest.Mock).mock.calls[0][0]).toBe('2026-08-31');
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ summary: 'a fresh paragraph', age_version: 1, consent_version: 2 }));
+    expect(update.insert).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled(); // no reservation call: the server counts inside the proxy
   });
 
-  it('throws and never calls generateWeeklySummary when the reservation is rejected', async () => {
-    (supabase.rpc as jest.Mock).mockReturnValue(chainable({
-      data: null,
-      // Real supabase-js rejects with a PostgrestError, which extends Error.
-      // Jest's `.rejects.toThrow(string)` only recognizes rejections that
-      // pass `isError()` (see @jest/expect-utils) - a plain
-      // `{ message, code }` object does not, and the assertion below would
-      // report "did not throw" even though regenerateWeeklySummary rethrows
-      // it correctly. Object.assign onto a real Error keeps both the
-      // message-based matcher and the .code property realistic.
-      // The text migration 030 raises today (backend/supabase/030_authoritative_ai_quotas.sql, reserve_weekly_summary_regen).
-      error: Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' }),
-    }));
+  it('inserts the first review of the week when there is nothing to update', async () => {
+    const calls: any[] = [];
+    (supabase.from as jest.Mock).mockImplementation(() => {
+      const b = chainable(calls.length === 0 ? { data: [], error: null } : { data: null, error: null });
+      calls.push(b);
+      return b;
+    });
 
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toThrow('daily summary regeneration limit reached');
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toMatchObject({ code: WEEKLY_SUMMARY_LIMIT_CODE });
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toBeInstanceOf(WeeklySummaryLimitError);
-    expect(supabase.rpc).toHaveBeenCalledTimes(3);
-    expect(generateWeeklySummary).not.toHaveBeenCalled();
+    await generateWeeklySummaryNow('user-1', 'UTC', THURSDAY);
+
+    expect(calls[0].update).toHaveBeenCalled();
+    expect(calls[1].insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'user-1', week_start: '2026-08-31', summary: 'a fresh paragraph' }));
+  });
+
+  it('falls back to updating when another device saved a first review in the meantime (insert conflict)', async () => {
+    const calls: any[] = [];
+    const results = [{ data: [], error: null }, { data: null, error: { code: '23505', message: 'duplicate key' } }, { data: [{ id: 'row-1' }], error: null }];
+    (supabase.from as jest.Mock).mockImplementation(() => {
+      const b = chainable(results[calls.length]);
+      calls.push(b);
+      return b;
+    });
+
+    await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).resolves.toBe('a fresh paragraph');
+    expect(calls).toHaveLength(3);
+    expect(calls[2].update).toHaveBeenCalledWith(expect.objectContaining({ summary: 'a fresh paragraph' }));
+  });
+
+  it('surfaces a failed save without pretending the review was stored', async () => {
+    (supabase.from as jest.Mock).mockReturnValue(chainable({ data: null, error: new Error('update failed') }));
+    await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).rejects.toThrow('update failed');
+  });
+
+  it('writes nothing when the proxy refuses for the weekly limit, and throws the typed limit error', async () => {
+    (generateWeeklySummary as jest.Mock).mockRejectedValue(Object.assign(new Error('You have used both weekly reviews for this week.'), { code: WEEKLY_SUMMARY_LIMIT_CODE }));
+
+    const failure = await generateWeeklySummaryNow('user-1', 'UTC', THURSDAY).catch(error => error);
+
+    expect(failure).toBeInstanceOf(WeeklySummaryLimitError);
+    expect(failure.message).toBe('You have used both weekly reviews for this week.');
     expect(supabase.from).not.toHaveBeenCalled();
   });
 
-  it('passes any other reservation failure on unchanged, so only the limit gets the limit wording', async () => {
-    const other = Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' });
-    (supabase.rpc as jest.Mock).mockReturnValue(chainable({ data: null, error: other }));
-    const failure = await regenerateWeeklySummary('user-1', 'UTC', now).catch(error => error);
-    expect(failure).toBe(other);
-    expect(failure).not.toBeInstanceOf(WeeklySummaryLimitError);
-    expect(generateWeeklySummary).not.toHaveBeenCalled();
+  it('passes any other generation failure through unchanged and writes nothing', async () => {
+    const boom = new Error('The AI request failed. Please try again.');
+    (generateWeeklySummary as jest.Mock).mockRejectedValue(boom);
+
+    await expect(generateWeeklySummaryNow('user-1', 'UTC', THURSDAY)).rejects.toBe(boom);
+    expect(supabase.from).not.toHaveBeenCalled();
   });
 
-  it('throws if the final update fails after a successful generation', async () => {
-    (supabase.rpc as jest.Mock).mockImplementation((name: string) => name === 'read_history_range'
-      ? chainable({ data: { habits: [], recurring_totals: {}, rows: [] }, error: null })
-      : chainable({ data: 1, error: null }));
-    (supabase.from as jest.Mock).mockImplementation((table: string) => {
-      if (table === 'habits') return chainable({ data: [], error: null });
-      if (table === 'habit_completions') return chainable({ data: [], error: null });
-      if (table === 'deleted_habit_history') return chainable({ data: [], error: null });
-      if (table === 'weekly_summaries') return chainable({ error: new Error('update failed') });
-      throw new Error(`unexpected table ${table}`);
-    });
+  it.each([
+    ['Sunday 23:59 in Manila is still the old week', '2026-09-06T15:59:00Z', '2026-08-31'],
+    ['Monday 00:00 in Manila is the new week', '2026-09-06T16:00:00Z', '2026-09-07'],
+  ])('asks for the week in the account time zone: %s', async (_label, instant, expectedWeek) => {
+    (supabase.from as jest.Mock).mockReturnValue(chainable({ data: [{ id: 'row-1' }], error: null }));
+    await generateWeeklySummaryNow('user-1', 'Asia/Manila', new Date(instant));
+    expect((generateWeeklySummary as jest.Mock).mock.calls[0][0]).toBe(expectedWeek);
+  });
+});
 
-    await expect(regenerateWeeklySummary('user-1', 'UTC', now)).rejects.toThrow('update failed');
+describe('the weekly review is never generated by opening', () => {
+  it('no longer exports a read-or-generate path or the daily regeneration reservation', () => {
+    expect((weekly as Record<string, unknown>).fetchOrCreateWeeklySummary).toBeUndefined();
+    expect((weekly as Record<string, unknown>).regenerateWeeklySummary).toBeUndefined();
+    expect(typeof weekly.fetchSavedWeeklySummary).toBe('function');
+  });
+});
+
+describe('fetchWeeklyReviewAllowance', () => {
+  beforeEach(() => (supabase.rpc as jest.Mock).mockReset());
+  const good = { limit: 2, used: 1, remaining: 1, weekStart: '2026-08-31', resetsOn: '2026-09-07' };
+
+  it('reads the count the server keeps', async () => {
+    (supabase.rpc as jest.Mock).mockReturnValue(chainable({ data: good, error: null }));
+    await expect(fetchWeeklyReviewAllowance()).resolves.toEqual(good);
+    expect(supabase.rpc).toHaveBeenCalledWith('get_weekly_review_allowance');
+  });
+
+  it('passes a database error through', async () => {
+    const err = { code: '42501', message: 'authentication required' };
+    (supabase.rpc as jest.Mock).mockReturnValue(chainable({ data: null, error: err }));
+    await expect(fetchWeeklyReviewAllowance()).rejects.toBe(err);
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', [good]],
+    ['a missing field', { ...good, used: undefined }],
+    ['a negative count', { ...good, used: -1 }],
+    ['a fractional count', { ...good, used: 0.5 }],
+    ['a count above the limit', { ...good, used: 3, remaining: 0 }],
+    ['a remaining that does not add up', { ...good, remaining: 2 }],
+    ['a zero limit', { ...good, limit: 0, remaining: 0, used: 0 }],
+    ['a text count', { ...good, used: '1' }],
+    ['a reset day that is not a date', { ...good, resetsOn: 'next monday' }],
+    ['a week that is not a date', { ...good, weekStart: 12 }],
+  ])('refuses %s instead of showing a made-up count', async (_label, data) => {
+    (supabase.rpc as jest.Mock).mockReturnValue(chainable({ data, error: null }));
+    await expect(fetchWeeklyReviewAllowance()).rejects.toThrow(/weekly review count/i);
   });
 });
 
 describe('isWeeklySummaryLimitError', () => {
-  it('recognises the limit the server raises today, by its text and code', () => {
-    expect(isWeeklySummaryLimitError(Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' }))).toBe(true);
-    expect(isWeeklySummaryLimitError({ message: 'daily summary regeneration limit reached', code: 'P0001' })).toBe(true);
-  });
-
-  it('recognises the typed error by its own code, whatever its text says', () => {
+  it('recognises the typed error and the stable code', () => {
     expect(isWeeklySummaryLimitError(new WeeklySummaryLimitError())).toBe(true);
     expect(isWeeklySummaryLimitError(Object.assign(new Error('reworded'), { code: WEEKLY_SUMMARY_LIMIT_CODE }))).toBe(true);
+    expect(isWeeklySummaryLimitError({ code: WEEKLY_SUMMARY_LIMIT_CODE })).toBe(true);
   });
 
-  it('still recognises the wording older migrations raised (015, 021), which a database not yet on 030 would send', () => {
-    expect(isWeeklySummaryLimitError(Object.assign(new Error('regen cap reached for week 2026-08-31'), { code: 'P0001' }))).toBe(true);
-  });
-
-  it('is false for other server failures, including other P0001 errors', () => {
+  it('does not take other refusals for the limit, whatever their wording', () => {
+    expect(isWeeklySummaryLimitError(Object.assign(new Error('weekly limit reached'), { code: 'P0001' }))).toBe(false);
     expect(isWeeklySummaryLimitError(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }))).toBe(false);
-    expect(isWeeklySummaryLimitError(Object.assign(new Error('weekly summary reservation was already consumed'), { code: 'P0001' }))).toBe(false);
+    expect(isWeeklySummaryLimitError(new Error('Your daily AI limit has been reached. Please try again later.'))).toBe(false);
     expect(isWeeklySummaryLimitError(new Error('Network request failed'))).toBe(false);
   });
 
-  it('is false when the limit wording turns up under a different code', () => {
-    expect(isWeeklySummaryLimitError(Object.assign(new Error('daily summary regeneration limit reached'), { code: '42501' }))).toBe(false);
-  });
-
-  it('is false for things that are not errors at all', () => {
-    for (const value of [null, undefined, 'daily summary regeneration limit reached', 42, {}, []]) {
-      expect(isWeeklySummaryLimitError(value)).toBe(false);
-    }
+  it.each([[null], [undefined], ['text'], [42], [[]], [true]])('is false for %p', value => {
+    expect(isWeeklySummaryLimitError(value)).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import {fetchOrCreateWeeklySummary, regenerateWeeklySummary} from '../../data/weekly-summary';
+import {generateWeeklySummaryNow} from '../../data/weekly-summary';
 import {suggestStages} from '../suggestions';
 import {initCacheAdapter} from '../../cache/adapter';
 
@@ -44,7 +44,7 @@ beforeEach(() => {
  });
 });
 
-it.each([fetchOrCreateWeeklySummary,regenerateWeeklySummary])('discards A result after switching to verified adult B during dispatch (%p)', async operation=>{
+it.each([generateWeeklySummaryNow])('discards A result after switching to verified adult B during dispatch (%p)', async operation=>{
  const started=new Promise<void>(resolve=>{mockHistoryStarted=resolve;});
  let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
  mockInvoke.mockImplementation(async()=>{mockHistoryStarted(); await held; return {data:{summary:'A private summary'},error:null};});
@@ -60,7 +60,7 @@ it('never reads history, and pins the provider dispatch to A even if transport c
   expect(options.headers.Authorization).toBe('Bearer inert-owner-a');
   return {data:{summary:'discarded'},error:null};
  });
- const pending=fetchOrCreateWeeklySummary('owner-a','UTC',new Date('2026-10-18T00:00:00Z'));
+ const pending=generateWeeklySummaryNow('owner-a','UTC',new Date('2026-10-18T00:00:00Z'));
  await expect(pending).rejects.toThrow(/adult birthday|email/);
  expect(mockRpc.mock.calls.map(call=>call[0])).not.toContain('read_history_range');
  expect(mockInvoke).toHaveBeenCalledTimes(1);

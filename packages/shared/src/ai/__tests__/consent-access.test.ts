@@ -9,7 +9,7 @@ function mockBuilder() {
     update: (value: Record<string, unknown>) => {mockWrites.push(value); return builder;},
     maybeSingle: async () => {const summary = mockSaved; mockReadChange?.(); return {data: summary === null ? null : {summary}, error: null};},
     single: async () => ({data: {summary: mockSaved}, error: null}),
-    then: (resolve: (value: unknown) => void) => Promise.resolve({data: null, error: null}).then(resolve),
+    then: (resolve: (value: unknown) => void) => Promise.resolve({data: [{id: 'row-1'}], error: null}).then(resolve),
   };
   return builder;
 }
@@ -19,7 +19,7 @@ jest.mock('../../supabase/client', () => ({supabase: {
   functions: {invoke: (...args: unknown[]) => mockInvoke(...args)},
 }}));
 import {generateWeeklySummary} from '../suggestions';
-import {fetchOrCreateWeeklySummary, fetchSavedWeeklySummary, regenerateWeeklySummary} from '../../data/weekly-summary';
+import {generateWeeklySummaryNow, fetchSavedWeeklySummary} from '../../data/weekly-summary';
 const now = new Date('2026-10-20T04:00:00Z');
 beforeEach(() => {
   mockOwner = 'owner'; mockAdult = true; mockSaved = null; mockReadChange = undefined; mockWrites.length = 0;
@@ -38,11 +38,11 @@ beforeEach(() => {
   mockFrom.mockReset().mockImplementation(() => mockBuilder());
   mockInvoke.mockReset().mockResolvedValue({data: {summary: 'Synthetic permitted review'}, error: null});
 });
-it.each([generateWeeklySummary, fetchOrCreateWeeklySummary, regenerateWeeklySummary])(
+it.each([generateWeeklySummary, generateWeeklySummaryNow])(
   'denies missing optional permission before provider traffic (%p)', async operation => {
     mockAccess.aiConsent = false; mockAccess.canGenerateDebrief = false;
     const pending = operation === generateWeeklySummary ? generateWeeklySummary('2026-10-19')
-      : (operation as typeof fetchOrCreateWeeklySummary)('owner', 'Asia/Manila', now);
+      : (operation as typeof generateWeeklySummaryNow)('owner', 'Asia/Manila', now);
     await expect(pending).rejects.toThrow();
     expect(mockInvoke).not.toHaveBeenCalled(); expect(mockWrites).toHaveLength(0);
   });
@@ -77,13 +77,13 @@ it('does not expose a saved response after authority revocation during the read'
   };
   await expect(fetchSavedWeeklySummary('owner', 'Asia/Manila', now)).rejects.toThrow();
 });
-it.each([fetchOrCreateWeeklySummary, regenerateWeeklySummary])('persists only captured provenance (%p)', async operation => {
+it.each([generateWeeklySummaryNow])('persists only captured provenance (%p)', async operation => {
   expect(await operation('owner', 'Asia/Manila', now)).toBe('Synthetic permitted review');
   expect(mockWrites).toHaveLength(1);
   expect(mockWrites[0]).toMatchObject({summary: 'Synthetic permitted review', age_version: 1,
     consent_version: 2, authority_version: 1, mailbox_version: 1});
 });
-it.each([fetchOrCreateWeeklySummary, regenerateWeeklySummary])('discards a held result after consent withdrawal (%p)', async operation => {
+it.each([generateWeeklySummaryNow])('discards a held result after consent withdrawal (%p)', async operation => {
   let release!: () => void, started!: () => void;
   const held = new Promise<void>(resolve => {release = resolve;});
   const generating = new Promise<void>(resolve => {started = resolve;});
@@ -104,7 +104,7 @@ it('sends a metadata-only command: no habit text, no totals', async () => {
   expect(mockInvoke).toHaveBeenCalledTimes(1);
   expect(mockInvoke.mock.calls[0][1].body).toEqual(metadataOnlyBody);
 });
-it.each([fetchOrCreateWeeklySummary, regenerateWeeklySummary])('builds its request without reading or sending history (%p)', async operation => {
+it.each([generateWeeklySummaryNow])('builds its request without reading or sending history (%p)', async operation => {
   await operation('owner', 'Asia/Manila', now);
   expect(mockRpc.mock.calls.map(call => call[0])).not.toContain('read_history_range');
   expect(mockInvoke).toHaveBeenCalledTimes(1);

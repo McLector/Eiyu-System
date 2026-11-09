@@ -23,7 +23,8 @@ async function toAiProxyError(error: unknown): Promise<Error> {
     try {
       const body = await error.context.json();
       if (body && typeof body === 'object' && typeof body.error === 'string') {
-        return new Error(body.error);
+        // A stable `code` (for example the weekly review limit) rides along so callers never match on wording.
+        return typeof body.code === 'string' ? Object.assign(new Error(body.error), { code: body.code }) : new Error(body.error);
       }
     } catch {
       // Response body wasn't parseable JSON - fall through.

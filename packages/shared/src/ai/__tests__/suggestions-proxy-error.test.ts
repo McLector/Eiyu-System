@@ -71,4 +71,17 @@ describe('invokeAiProxy error handling (via active weekly-summary entry point)',
 
     await expect(summary()).rejects.toThrow('Failed to fetch');
   });
+
+  it('carries a stable code from the proxy body onto the error, and invents none when there is none', async () => {
+    (supabase.functions.invoke as jest.Mock)
+      .mockResolvedValueOnce({ data: null, error: new FunctionsHttpError({ json: async () => ({ error: 'You have used both weekly reviews for this week.', code: 'weekly-summary-limit' }) }) })
+      .mockResolvedValueOnce({ data: null, error: new FunctionsHttpError({ json: async () => ({ error: 'Your daily AI limit has been reached. Please try again later.' }) }) })
+      .mockResolvedValueOnce({ data: null, error: new FunctionsHttpError({ json: async () => ({ error: 'odd', code: 42 }) }) });
+    await expect(summary()).rejects.toMatchObject({ message: 'You have used both weekly reviews for this week.', code: 'weekly-summary-limit' });
+    const plain = await summary().catch(e => e);
+    expect(plain.message).toBe('Your daily AI limit has been reached. Please try again later.');
+    expect(plain.code).toBeUndefined();
+    const odd = await summary().catch(e => e);
+    expect(odd.code).toBeUndefined();
+  });
 });
