@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, Tooltip } from 'recharts';
+import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import {
-  STAT_COLORS, STATS, RANK_CONFIG, tintSecondaryText, type Stat, type UserProfile,
+  radarScaleMax, STAT_COLORS, STATS, RANK_CONFIG, tintSecondaryText, type Stat, type UserProfile,
   fetchWeeklyReview, fetchOrCreateWeeklySummary, regenerateWeeklySummary, isWeeklySummaryLimitError, formatError,
   subscribeMailboxChanges, MAILBOX_MESSAGE,
   fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus,
@@ -168,11 +168,12 @@ export default function WebStatus({ darkMode }: Props) {
     enabled: !!userId && tab === 'weekly',
   });
 
-  const radarData = STATS.map(stat => ({
-    subject: stat,
-    value: user.stats[stat].level,
-    fullMark: 50,
-  }));
+  // The same scale rule as the phone: the highest level rounded up to ten, never below 10. A level that is not a usable number draws as 0.
+  const radarData = STATS.map(stat => {
+    const level = user.stats[stat].level;
+    return { subject: stat, value: Number.isFinite(level) ? Math.max(0, level) : 0 };
+  });
+  const radarMax = radarScaleMax(radarData.map(point => point.value));
 
   // The chart reads the theme tokens, so it follows the theme without a JS colour table.
   const radarAccent = 'var(--c-accent)';
@@ -226,6 +227,7 @@ export default function WebStatus({ darkMode }: Props) {
                 dataKey="subject"
                 tick={{ fontFamily: 'Rajdhani', fontSize: 11, fontWeight: 700, fill: radarLabel, letterSpacing: '0.1em' }}
               />
+              <PolarRadiusAxis domain={[0, radarMax]} tick={false} axisLine={false} />
               <Radar name="Stats" dataKey="value" stroke={radarAccent} fill={radarFill} strokeWidth={2} dot={{ r: 3, fill: radarAccent }} />
               <Tooltip
                 contentStyle={{ background: 'var(--c-modal)', border: '1px solid var(--c-panel-border)', borderRadius: 4, fontFamily: 'JetBrains Mono', fontSize: 13, color: 'var(--c-text)' }}

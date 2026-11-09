@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
-import { RANK_CONFIG, STATS, type Stat, type UserProfile } from '@eiyu/shared';
+import { radarScaleMax, RANK_CONFIG, STATS, type Stat, type UserProfile } from '@eiyu/shared';
 
 import { RadarChart } from '@/components/eiyu/radar-chart';
 import { SignaturePanel } from '@/components/ui/signature-panel';
@@ -28,7 +28,7 @@ export function HeroPanel({ user }: { user: Pick<UserProfile, 'name' | 'userClas
       <View>
         <AppText style={[styles.eyebrow, { color: t['dim-flat'], fontFamily: fonts.display }]}>STAT OVERVIEW</AppText>
         <View accessible accessibilityLabel={summary} style={styles.radar}>
-          <RadarChart values={levels} maxValue={50} size={240} accent={t.accent} fill={t['accent-glass']} gridStroke={t['divider-flat']} />
+          <RadarChart values={levels} maxValue={radarScaleMax(Object.values(levels))} size={240} accent={t.accent} fill={t['accent-glass']} gridStroke={t['divider-flat']} />
         </View>
       </View>
     </View>
