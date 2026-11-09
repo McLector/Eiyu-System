@@ -36,8 +36,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
 update private.mailbox_state set verified_version=version,verified_at=now() where user_id in ('d1300000-0000-4000-8000-000000000001','d1300000-0000-4000-8000-000000000002');
 -- Explicit synthetic accepted permissions; no production/legacy consent backfill.
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version) values
- ('d1300000-0000-4000-8000-000000000001',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2),
- ('d1300000-0000-4000-8000-000000000002',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2);
+ ('d1300000-0000-4000-8000-000000000001',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2),
+ ('d1300000-0000-4000-8000-000000000002',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2);
 -- Deleted accounts can leave reserved-provider accounting by design. Compare
 -- this test's deltas instead of assuming the retained project has zero history.
 create temp table quota_attempt_baseline as select
@@ -172,7 +172,7 @@ select lives_ok($sql$
     insert into auth.users (id, email, raw_user_meta_data)
     values ('d1300000-0000-4000-8000-000000000099', 'quota-race@example.invalid', '{"display_name":"Quota Race","time_zone":"UTC"}'::jsonb);
     insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version)
-    values ('d1300000-0000-4000-8000-000000000099',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2)
+    values ('d1300000-0000-4000-8000-000000000099',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2)
   $remote$)
 $sql$, 'creates a clean committed fixture for independent quota connections');
 
@@ -359,8 +359,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('d1300000-0000-4000-8000-000000000004', 'quota-fourth@example.invalid', '{"display_name":"Quota Fourth","time_zone":"UTC"}'::jsonb);
 update private.mailbox_state set verified_version=version,verified_at=now() where user_id::text like 'd130%';
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version) values
- ('d1300000-0000-4000-8000-000000000003',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2),
- ('d1300000-0000-4000-8000-000000000004',true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2);
+ ('d1300000-0000-4000-8000-000000000003',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2),
+ ('d1300000-0000-4000-8000-000000000004',true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2);
 update private.ai_quota_config set max_user_requests_per_action = 3 where singleton;
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);

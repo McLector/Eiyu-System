@@ -38,7 +38,7 @@ select pg_temp.u(n), 'weekly-' || n || '@example.invalid',
 from generate_series(1, 14) n;
 update private.mailbox_state set verified_version = version, verified_at = now() where user_id::text like 'd5600000%';
 insert into private.processing_consent(user_id, age_granted, age_notice, ai_granted, ai_notice, version)
-select pg_temp.u(n), true, '2026-11-08-adult-v1', true, '2026-11-08-weekly-debrief-v2', 2 from generate_series(1, 14) n;
+select pg_temp.u(n), true, '2026-11-08-adult-v1', true, '2026-11-09-ai-notice-v3', 2 from generate_series(1, 14) n;
 
 -- A saved review for this week, for the users that "already have one".
 create function pg_temp.add_review(p_user uuid, p_week date) returns void language sql as $$

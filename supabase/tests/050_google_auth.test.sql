@@ -198,7 +198,7 @@ select lives_ok($$insert into auth.users(id,email,raw_app_meta_data,raw_user_met
  ('d5000000-0000-4000-8000-000000000024','ep3-google@example.invalid','{"provider":"google","providers":["google"]}','{"full_name":"Test Person"}')$$,
  'a Google-created account with no metadata of ours is accepted');
 select lives_ok($$insert into auth.users(id,email,raw_app_meta_data,raw_user_meta_data) values
- ('d5000000-0000-4000-8000-000000000025','ep3-google-terms@example.invalid','{"provider":"google","providers":["google"]}','{"terms":{"version":"2026-11-08-terms-v2"}}')$$,
+ ('d5000000-0000-4000-8000-000000000025','ep3-google-terms@example.invalid','{"provider":"google","providers":["google"]}','{"terms":{"version":"2026-11-09-terms-v3"}}')$$,
  'a Google-created account that sends the current Terms version is accepted');
 reset role;
 select is((select count(*) from auth.users where id in ('d5000000-0000-4000-8000-000000000020','d5000000-0000-4000-8000-000000000021',
@@ -207,7 +207,7 @@ select is((select count(*) from private.processing_consent where user_id in ('d5
   'no sign-up created a consent row, whatever old consent metadata it carried');
 select is((select count(*) from private.account_age where user_id in ('d5000000-0000-4000-8000-000000000020','d5000000-0000-4000-8000-000000000021','d5000000-0000-4000-8000-000000000022','d5000000-0000-4000-8000-000000000023','d5000000-0000-4000-8000-000000000024','d5000000-0000-4000-8000-000000000025')),0::bigint,
   'and none stored a birthday');
-select is((select count(*) from private.terms_acceptance where user_id='d5000000-0000-4000-8000-000000000025' and version='2026-11-08-terms-v2'),1::bigint,
+select is((select count(*) from private.terms_acceptance where user_id='d5000000-0000-4000-8000-000000000025' and version='2026-11-09-terms-v3'),1::bigint,
   'the current Terms version sent with a Google sign-up is recorded');
 select is((select count(*) from private.terms_acceptance where user_id='d5000000-0000-4000-8000-000000000024'),0::bigint,
   'a Google sign-up with no Terms metadata has no Terms row, so the finish screen will ask');

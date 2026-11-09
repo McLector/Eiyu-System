@@ -27,7 +27,7 @@ select extensions.dblink_exec('weekly_s', $sql$
     '{"display_name":"Weekly Race","time_zone":"UTC","birth_date":"2000-01-01"}'::jsonb);
   update private.mailbox_state set verified_version = version, verified_at = now() where user_id = 'd5700000-0000-4000-8000-000000000001';
   insert into private.processing_consent(user_id, age_granted, age_notice, ai_granted, ai_notice, version)
-  values ('d5700000-0000-4000-8000-000000000001', true, '2026-11-08-adult-v1', true, '2026-11-08-weekly-debrief-v2', 2);
+  values ('d5700000-0000-4000-8000-000000000001', true, '2026-11-08-adult-v1', true, '2026-11-09-ai-notice-v3', 2);
   insert into private.ai_user_daily_usage(user_id, usage_date, action, request_count)
   select 'd5700000-0000-4000-8000-000000000001', d - (extract(isodow from d)::integer - 1), 'weekly-review-week', 1
   from (select (statement_timestamp() at time zone 'UTC')::date as d) x;

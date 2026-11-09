@@ -51,7 +51,7 @@ select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
  ('d3100000-0000-4000-8000-000000000902','coerced-consent@example.invalid','{"processing_consent":{"age_screening":{"granted":true,"notice_version":"2026-11-08-adult-v1"},"weekly_debrief":{"granted":true}}}')$$,
  'a sign-up that claims both permissions in metadata is accepted');
 select lives_ok($$insert into auth.users(id,email,raw_user_meta_data) values
- ('d3100000-0000-4000-8000-000000000904','terms-only@example.invalid','{"terms":{"version":"2026-11-08-terms-v2"}}')$$,
+ ('d3100000-0000-4000-8000-000000000904','terms-only@example.invalid','{"terms":{"version":"2026-11-09-terms-v3"}}')$$,
  'a sign-up with the Terms version is accepted');
 reset role;
 select is((select count(*) from private.processing_consent where user_id in ('d3100000-0000-4000-8000-000000000902','d3100000-0000-4000-8000-000000000904')),0::bigint,
@@ -64,7 +64,7 @@ select is((select count(*) from private.processing_consent where user_id='d31000
 create function pg_temp.consent(purpose text,granted boolean) returns jsonb
 language plpgsql as $$declare s jsonb:=public.get_processing_access(); begin
  return public.set_processing_consent(purpose,granted,
-  case when purpose='age-screening' then '2026-11-08-adult-v1' else '2026-11-08-weekly-debrief-v2' end,
+  case when purpose='age-screening' then '2026-11-08-adult-v1' else '2026-11-09-ai-notice-v3' end,
   (s->>'userId')::uuid,(s->>'ageVersion')::integer,(s->>'consentVersion')::integer,
   (s->>'authorityVersion')::integer,(s->>'mailboxVersion')::integer);
 end;$$;
@@ -81,11 +81,11 @@ select is(public.get_processing_access()->>'consentVersion','2','each changed pu
 select is(pg_temp.consent('weekly-debrief',true)->>'consentVersion','2','identical explicit grant is idempotent');
 select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'old-notice','d3100000-0000-4000-8000-000000000001',1,2,0,1)$$,
  '22023',null,'unreviewed notice rejected');
-select throws_ok($$select public.set_processing_consent('authority',true,'2026-11-08-weekly-debrief-v2','d3100000-0000-4000-8000-000000000001',1,2,0,1)$$,
+select throws_ok($$select public.set_processing_consent('authority',true,'2026-11-09-ai-notice-v3','d3100000-0000-4000-8000-000000000001',1,2,0,1)$$,
  '22023',null,'purpose input cannot grant authority');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','d3100000-0000-4000-8000-000000000002',1,2,0,1)$$,
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','d3100000-0000-4000-8000-000000000002',1,2,0,1)$$,
  '42501',null,'captured wrong account rejected');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','d3100000-0000-4000-8000-000000000001',1,1,0,1)$$,
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','d3100000-0000-4000-8000-000000000001',1,1,0,1)$$,
  'EP002',null,'stale consent decision rejected');
 reset role;
 insert into public.weekly_summaries(user_id,week_start,summary)
@@ -135,7 +135,7 @@ select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claims','{"sub":"d3100000-0000-4000-8000-000000000003","role":"authenticated"}',true);
 select is(public.get_processing_access()->>'ageEligible','false','an account without the 18+ box is not AI eligible');
 select is(public.get_processing_access()->>'canGenerateDebrief','false','and cannot generate');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','d3100000-0000-4000-8000-000000000003',1,0,0,1)$$,
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','d3100000-0000-4000-8000-000000000003',1,0,0,1)$$,
  'EP001',null,'the AI agreement is refused until the 18+ box is ticked');
 select is(pg_temp.consent('age-screening',true)->>'ageConsent','true','ticking the 18+ box records it');
 select is(public.get_processing_access()->>'aiConsent','false','ticking it does not manufacture the AI agreement');

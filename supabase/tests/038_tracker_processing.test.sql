@@ -30,7 +30,7 @@ select lives_ok($$select public.set_processing_consent('age-screening',true,'202
  (public.get_processing_access()->>'authorityVersion')::integer,(public.get_processing_access()->>'mailboxVersion')::integer)$$,'adult box setter operates');
 select is(public.get_tracker_processing_access()->>'customConsent','true','old setter preserves custom');
 select is(public.get_tracker_processing_access()->>'fitnessConsent','true','old setter preserves fitness');
-select lives_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','da230000-0000-4000-8000-000000000002',
+select lives_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','da230000-0000-4000-8000-000000000002',
  (public.get_processing_access()->>'ageVersion')::integer,(public.get_processing_access()->>'consentVersion')::integer,
  (public.get_processing_access()->>'authorityVersion')::integer,(public.get_processing_access()->>'mailboxVersion')::integer)$$,'AI setter operates');
 select is(public.get_tracker_processing_access()->>'customConsent','true','old AI setter preserves custom');
@@ -41,7 +41,7 @@ select throws_ok($$select public.set_tracker_processing_consent('custom-tracker'
 select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-10-20-weekly-debrief-v1','da230000-0000-4000-8000-000000000002',
  (public.get_processing_access()->>'ageVersion')::integer,(public.get_processing_access()->>'consentVersion')::integer,
  (public.get_processing_access()->>'authorityVersion')::integer,(public.get_processing_access()->>'mailboxVersion')::integer)$$,'22023',null,'the previous AI notice is refused');
-select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-08-weekly-debrief-v2','da230000-0000-4000-8000-000000000002',
+select throws_ok($$select public.set_processing_consent('weekly-debrief',true,'2026-11-09-ai-notice-v3','da230000-0000-4000-8000-000000000002',
  1,(public.get_processing_access()->>'consentVersion')::integer-1,0,(public.get_processing_access()->>'mailboxVersion')::integer)$$,'EP002',null,'a stale consent revision is refused');
 reset role;
 select ok(not exists(select 1 from private.tracker_purpose_authority where user_id::text like 'da230000-%'),'the permission machinery records no authority rows any more');

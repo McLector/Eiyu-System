@@ -14,7 +14,7 @@ insert into auth.users(id,email,raw_user_meta_data) values
 update private.mailbox_state set verified_version=version,verified_at=now()
  where user_id::text like 'da230400-%' and user_id<>'da230400-0000-4000-8000-000000000004';
 insert into private.processing_consent(user_id,age_granted,age_notice,ai_granted,ai_notice,version)
- select id,true,'2026-11-08-adult-v1',true,'2026-11-08-weekly-debrief-v2',2 from auth.users where id::text like 'da230400-%';
+ select id,true,'2026-11-08-adult-v1',true,'2026-11-09-ai-notice-v3',2 from auth.users where id::text like 'da230400-%';
 create function pg_temp.week() returns date language sql as $$ select (current_date-(extract(isodow from current_date)::integer-1)) $$;
 create function pg_temp.expected(u uuid) returns jsonb language sql security definer set search_path='' as $$
  select jsonb_build_object('userId',u,'ageVersion',a->'ageVersion','mailboxVersion',a->'mailboxVersion',
@@ -57,8 +57,8 @@ set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
 -- Basic-only owner: neutral names, no fitness grant required.
 select is(pg_temp.input('da230400-0000-4000-8000-000000000002'),
- '{"habits":[{"name":"Quest 1","stat":"DEX","fullCount":1,"easyCount":1}],"statTotals":{"STR":0,"INT":0,"DEX":2,"WIS":0,"CHA":0}}'::jsonb,
- 'basic-only account yields the same bounded names/counts/totals as the client gatherer');
+ ('{"habits":[{"name":"Quest 1","stat":"DEX","fullCount":1,"easyCount":1,"type":"habit","dueDays":0,"doneOnDue":0,"doneOffDue":2,"dueOn":[],"missedOn":[]}],"statTotals":{"STR":0,"INT":0,"DEX":2,"WIS":0,"CHA":0},"daysSoFar":'||(current_date-pg_temp.week()+1)||'}')::jsonb,
+ 'basic-only account yields the same bounded names/counts/totals as the client gatherer, plus the schedule facts (no occurrences here, so both completions are extra)');
 -- Open tracker (065): custom quests need no separate permission, so a mixed owner's named quests and
 -- unclassified deleted history are included with no grant at all.
 select is(jsonb_array_length(pg_temp.input('da230400-0000-4000-8000-000000000001')->'habits'),2,'open tracker: custom input is included with no grant');
