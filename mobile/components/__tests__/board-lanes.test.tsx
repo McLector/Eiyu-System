@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, Linking } from 'react-native';
+import { AccessibilityInfo, Linking, StyleSheet } from 'react-native';
 import type { Quest, UserProfile } from '@eiyu/shared';
 import { initialUser } from '@eiyu/shared';
 
@@ -654,5 +654,33 @@ describe('mobile BoardScreen reminder notice', () => {
     mockStoreValue.reminderWarning = 'Quest archived, but reminders could not be updated: nope';
     await board();
     expect(screen.queryByRole('button', { name: 'Open phone settings' })).toBeNull();
+  });
+});
+
+describe('mobile BoardScreen text sizes', () => {
+  beforeEach(setup);
+
+  it('keeps the lane tab labels tight so a count stays on the label line', async () => {
+    await board();
+    expect(screen.getByText(/DAILY QUEST/)).toHaveStyle({ fontSize: 12, letterSpacing: 0.4 });
+  });
+
+  it('caps the growth of the lane tabs and the footer buttons at 1.3 (the quest rows keep scaling freely)', async () => {
+    await board();
+    expect(screen.getByText(/DAILY QUEST/)).toHaveProp('maxFontSizeMultiplier', 1.3);
+    expect(screen.getByText('ADD A QUEST')).toHaveProp('maxFontSizeMultiplier', 1.3);
+    expect(screen.getByText('ALL HABITS')).toHaveProp('maxFontSizeMultiplier', 1.3);
+    expect(screen.getByText('Daily habit')).not.toHaveProp('maxFontSizeMultiplier');
+  });
+
+  it('draws the footer buttons at the compact label size', async () => {
+    await board();
+    expect(screen.getByText('ADD A QUEST')).toHaveStyle({ fontSize: 13, letterSpacing: 0.8 });
+    expect(screen.getByText('ALL HABITS')).toHaveStyle({ fontSize: 13, letterSpacing: 0.8 });
+  });
+
+  it('still gives the footer buttons a 48dp touch height', async () => {
+    await board();
+    expect(StyleSheet.flatten(screen.getByRole('button', { name: 'ADD A QUEST' }).props.style).minHeight).toBe(48);
   });
 });

@@ -10,6 +10,9 @@ import { useReducedMotion } from '@/components/ui/use-reduced-motion';
 import { fonts } from '@/constants/eiyu-theme';
 import { useTokens } from '@/contexts/theme-store';
 
+/** How far this strip's text may grow with the system font size; the quest rows below it keep scaling freely. */
+const CHROME_FONT_CAP = 1.3;
+
 interface Props {
   name: string;
   userClass: string;
@@ -63,14 +66,14 @@ export function ProfileStrip({ name, userClass, rank, stats, completed, total }:
         onPress={() => setOpen(previous => !previous)}
         style={styles.trigger}>
         <View style={styles.top}>
-          <View style={[styles.avatar, { backgroundColor: t['accent-glass'], borderColor: t['accent-border'] }]}>
-            <AppText style={[styles.avatarText, { color: t['accent-text'], fontFamily: fonts.display }]}>{profileInitials(name)}</AppText>
+          <View testID="board-profile-avatar" style={[styles.avatar, { backgroundColor: t['accent-glass'], borderColor: t['accent-border'] }]}>
+            <AppText maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.avatarText, { color: t['accent-text'], fontFamily: fonts.display }]}>{profileInitials(name)}</AppText>
           </View>
           <View style={styles.copy}>
-            <AppText testID="board-profile-name" numberOfLines={2} ellipsizeMode="tail" style={[styles.name, { color: t.text, fontFamily: fonts.display }]}>{name}</AppText>
-            <AppText numberOfLines={1} ellipsizeMode="tail" style={[styles.userClass, { color: t['muted-flat'], fontFamily: fonts.body }]}>{userClass}</AppText>
+            <AppText testID="board-profile-name" numberOfLines={2} ellipsizeMode="tail" maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.name, { color: t.text, fontFamily: fonts.display }]}>{name}</AppText>
+            <AppText testID="board-profile-title" numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.userClass, { color: t['muted-flat'], fontFamily: fonts.body }]}>{userClass}</AppText>
           </View>
-          <AppText style={[styles.rank, { color: rankConfig.color, borderColor: rankConfig.color, fontFamily: fonts.display }]}>{rank}</AppText>
+          <AppText testID="board-profile-rank" maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.rank, { color: rankConfig.color, borderColor: rankConfig.color, fontFamily: fonts.display }]}>{rank}</AppText>
         </View>
         <View style={styles.today}>
           {/* The count is its own text so a flow (or a screen reader) can find "3/7" on its own. */}
@@ -108,15 +111,15 @@ export function ProfileStrip({ name, userClass, rank, stats, completed, total }:
 }
 
 const styles = StyleSheet.create({
-  panel: { padding: 12 },
-  trigger: { gap: 10, minHeight: 48 },
+  panel: { padding: 10 },
+  trigger: { gap: 8, minHeight: 48 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 14, fontWeight: '700' },
+  avatar: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 13, fontWeight: '700' },
   copy: { flex: 1, minWidth: 0 },
-  name: { fontSize: 17, letterSpacing: 0.5 },
+  name: { fontSize: 15, letterSpacing: 0.4 },
   userClass: { fontSize: 12, marginTop: 1 },
-  rank: { minWidth: 32, minHeight: 32, paddingHorizontal: 6, paddingVertical: 3, borderWidth: 1.5, borderRadius: 4, textAlign: 'center', textAlignVertical: 'center', fontSize: 16 },
+  rank: { minWidth: 28, minHeight: 28, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1.5, borderRadius: 4, textAlign: 'center', textAlignVertical: 'center', fontSize: 14 },
   today: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   todayText: { fontSize: 12 },
   todayTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },

@@ -18,6 +18,8 @@ interface Props {
   disabled?: boolean;
   busy?: boolean;
   icon?: ReactNode;
+  /** A tighter button for a dense bar (13sp label, 12dp side padding, still 48dp tall). Its label stops scaling at 1.3x. */
+  compact?: boolean;
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -33,7 +35,7 @@ function colours(t: Readonly<Record<string, string>>, variant: ButtonVariant) {
 }
 
 /** The HUD button: Rajdhani caps, 4px corners, 48dp tall. A busy button keeps its label and ignores further presses. */
-export function Button({ variant, label, onPress, onPressIn, onPressOut, disabled, busy, icon, accessibilityLabel, testID, style }: Props) {
+export function Button({ variant, label, onPress, onPressIn, onPressOut, disabled, busy, icon, compact, accessibilityLabel, testID, style }: Props) {
   const t = useTokens();
   const reduced = useReducedMotion();
   const c = colours(t, variant);
@@ -50,13 +52,16 @@ export function Button({ variant, label, onPress, onPressIn, onPressOut, disable
       onPressOut={onPressOut}
       style={({ pressed }) => [
         styles.base,
+        compact && styles.baseCompact,
         { backgroundColor: c.background, borderColor: c.border },
         inactive && styles.inactive,
         pressed && !reduced && { transform: [{ scale: MOTION.pressScale }] },
         style,
       ]}>
       {busy ? <ActivityIndicator size="small" color={c.text} accessibilityElementsHidden /> : icon ? <View>{icon}</View> : null}
-      <AppText style={[styles.label, { color: c.text, fontFamily: fonts.display }]}>{label}</AppText>
+      <AppText
+        maxFontSizeMultiplier={compact ? 1.3 : undefined}
+        style={[styles.label, compact && styles.labelCompact, { color: c.text, fontFamily: fonts.display }]}>{label}</AppText>
     </Pressable>
   );
 }
@@ -73,6 +78,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
+  baseCompact: { paddingHorizontal: 12 },
   inactive: { opacity: 0.5 },
   label: { fontSize: 14, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center', flexShrink: 1 },
+  labelCompact: { fontSize: 13, letterSpacing: 0.8 },
 });

@@ -315,7 +315,7 @@ export default function BoardScreen() {
                   { borderColor: selected ? t['accent-border'] : t['glass-border'] },
                   selected && { backgroundColor: t['accent-glass'] },
                 ]}>
-                <AppText style={[styles.tabText, { color: selected ? t['accent-text'] : t['muted-flat'], fontFamily: fonts.display }]}>
+                <AppText maxFontSizeMultiplier={1.3} style={[styles.tabText, { color: selected ? t['accent-text'] : t['muted-flat'], fontFamily: fonts.display }]}>
                   {lane.label} <AppText style={{ color: selected ? t['accent-text'] : t['dim-flat'] }}>{counts[lane.id]}</AppText>
                 </AppText>
               </Pressable>
@@ -377,9 +377,9 @@ export default function BoardScreen() {
 
       <View testID="board-footer" style={styles.footer}>
         {activeLane === 'daily' ? (
-          <Button variant="secondary" label="ALL HABITS" icon={<ListIcon size={16} color={t['accent-text']} />} onPress={() => setAllHabitsOpen(true)} />
+          <Button variant="secondary" compact label="ALL HABITS" icon={<ListIcon size={16} color={t['accent-text']} />} onPress={() => setAllHabitsOpen(true)} />
         ) : null}
-        <Button variant="primary" label="ADD A QUEST" icon={<PlusIcon size={18} color={t['on-accent']} />} onPress={() => setAddOpen(true)} />
+        <Button variant="primary" compact label="ADD A QUEST" icon={<PlusIcon size={18} color={t['on-accent']} />} onPress={() => setAddOpen(true)} />
       </View>
 
       <ActionSheet
@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
   recoveryCount: { fontSize: 13 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tab: { flexGrow: 1, flexBasis: '30%', minHeight: 48, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  tabText: { fontSize: 12, letterSpacing: 0.8, textAlign: 'center' },
+  tabText: { fontSize: 12, letterSpacing: 0.4, textAlign: 'center' },
   pager: { flex: 1, marginTop: 6 },
   page: { flex: 1 },
   list: { paddingHorizontal: 16, paddingBottom: 12 },
