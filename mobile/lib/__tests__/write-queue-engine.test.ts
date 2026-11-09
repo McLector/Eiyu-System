@@ -405,19 +405,65 @@ describe('write queue engine', () => {
       expect(t.engine.getEntries()).toEqual([]);
     });
 
-    it('keeps the entry sending while the applied hook runs, so the board never flickers back', async () => {
-      let resolveApplied: () => void = () => {};
-      const seen: string[] = [];
-      const t = setup({ onApplied: jest.fn(() => new Promise<void>(resolve => { resolveApplied = resolve; })) });
+    it('clears the entry as soon as the hook has recorded the result, not when its refresh finishes', async () => {
+      // A progress entry is laid over the cached count as a delta. Once the confirmed count is in the cache, an entry
+      // that lingers through the refresh would be counted a second time (the owner saw 3 + one tap read 5, then 4).
+      let resolveRefresh: () => void = () => {};
+      const order: string[] = [];
+      const t = setup({
+        onApplied: jest.fn(() => {
+          order.push('recorded');
+          return new Promise<void>(resolve => { resolveRefresh = () => { order.push('refreshed'); resolve(); }; });
+        }),
+      });
       await t.engine.load();
-      t.engine.subscribe(entries => seen.push(entries.map(e => e.status).join(',')));
+      t.engine.subscribe(entries => order.push(`entries:${entries.length}`));
+      t.engine.enqueue({ kind: 'progress', habitId: 'h1', delta: 1, base: 3 });
+      let finished = false;
+      const done = t.engine.flush().then(() => { finished = true; });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(t.engine.getEntries()).toEqual([]);
+      expect(order.slice(order.indexOf('recorded'))).toEqual(['recorded', 'entries:0']);
+      // The run still waits for the refresh before it moves on to the next entry.
+      expect(finished).toBe(false);
+      resolveRefresh();
+      await done;
+      expect(finished).toBe(true);
+    });
+
+    it('persists the cleared queue before the refresh finishes, so a crash cannot replay a confirmed write', async () => {
+      let resolveRefresh: () => void = () => {};
+      const t = setup({ onApplied: jest.fn(() => new Promise<void>(resolve => { resolveRefresh = resolve; })) });
+      await t.engine.load();
       t.engine.enqueue({ kind: 'complete', habitId: 'h1' });
       const done = t.engine.flush();
       await new Promise(resolve => setTimeout(resolve, 0));
-      expect(t.engine.getEntries()).toEqual([expect.objectContaining({ status: 'sending' })]);
-      resolveApplied();
+      expect(t.persisted()).toEqual([]);
+      resolveRefresh();
       await done;
+    });
+
+    it('still clears the entry when the hook throws before it returns anything', async () => {
+      const t = setup({ onApplied: jest.fn(() => { throw new Error('cache write failed'); }) });
+      await t.engine.load();
+      t.engine.enqueue({ kind: 'complete', habitId: 'h1' });
+      await t.engine.flush();
       expect(t.engine.getEntries()).toEqual([]);
+    });
+
+    it('settles an uncertain entry the server already holds without leaving it behind during the refresh', async () => {
+      let resolveRefresh: () => void = () => {};
+      const t = setup(
+        { readQuest: jest.fn(async () => quest({ targetCount: 5, progressCount: 4 })), onApplied: jest.fn(() => new Promise<void>(resolve => { resolveRefresh = resolve; })) },
+        [stored({ kind: 'progress', delta: 1, base: 3, status: 'uncertain' })]
+      );
+      await t.engine.load();
+      const done = t.engine.flush();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(t.deps.send).not.toHaveBeenCalled();
+      expect(t.engine.getEntries()).toEqual([]);
+      resolveRefresh();
+      await done;
     });
   });
 

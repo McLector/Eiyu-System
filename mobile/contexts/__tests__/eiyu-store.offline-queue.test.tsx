@@ -81,9 +81,12 @@ const water: Quest = { ...quest, id: 'water', name: 'Drink water', targetCount: 
 let currentStore: ReturnType<typeof useEiyu> | null = null;
 let activeClient: QueryClient | null = null;
 let networkHandlers: ((state: { isConnected?: boolean }) => void)[] = [];
+/** The jar counter as every render showed it, so a one-frame flash cannot slip between two assertions. */
+let jarRenders: (number | undefined)[] = [];
 
 function Probe() {
   currentStore = useEiyu();
+  jarRenders.push(currentStore.user.quests.find(item => item.id === 'jar')?.progressCount);
   return <Text>{currentStore.reminderWarning ?? ''}</Text>;
 }
 
@@ -128,6 +131,7 @@ beforeEach(async () => {
   });
   await AsyncStorage.clear();
   currentStore = null;
+  jarRenders = [];
   networkHandlers = [];
   mockShared.archiveHabit.mockResolvedValue(undefined);
   mockShared.completeHabitRecovery.mockResolvedValue('recovered');
@@ -218,6 +222,129 @@ describe('online writes go through the queue', () => {
     await waitFor(() => expect(mockShared.undoCompletion).toHaveBeenCalledWith('user-1', 'habit-1', 'WIS', revisionOf(), basicTarget('habit-1'), 'UTC', TODAY));
     await waitFor(() => expect(currentStore?.syncEntries).toEqual([]));
     expect(mockAudioPlayer.play).not.toHaveBeenCalled();
+  });
+
+  describe('a counter tap while the server confirms it', () => {
+    // The first refetch after a confirmation is held open, so the test can look at the row while the old code would have
+    // counted the same tap twice (the confirmed count plus the tap that is still waiting in the queue).
+    const jar: Quest = { ...water, id: 'jar', name: 'Fill the jar', targetCount: 5, progressCount: 3 };
+    const jarCount = () => byId('jar')?.progressCount;
+
+    async function mountJar(target = 5) {
+      jar.targetCount = target;
+      mockShared.fetchTodayHabits.mockResolvedValue([quest, jar]);
+      await mountStore();
+      await waitFor(() => expect(jarCount()).toBe(3));
+    }
+
+    /** react-query tells the screen about a cache write on the next macrotask, so let that render before looking. */
+    const settle = () => act(async () => { await tick(); });
+
+    /** Makes the next board read wait until released, and answers with the given count when it does. */
+    function holdNextRead(serverCount: number): { release: () => void; started: () => boolean } {
+      let release: () => void = () => {};
+      let started = false;
+      mockShared.fetchTodayHabits.mockImplementationOnce(() => {
+        started = true;
+        return new Promise<Quest[]>(resolve => { release = () => resolve([quest, { ...jar, targetCount: jar.targetCount, progressCount: serverCount }]); });
+      });
+      return { release: () => release(), started: () => started };
+    }
+
+    it('never shows the tap twice: 3 plus one tap reads 4 while the board refreshes', async () => {
+      mockShared.incrementHabitProgress.mockResolvedValue(4);
+      await mountJar();
+      const read = holdNextRead(4);
+      const seen: (number | undefined)[] = [];
+      jarRenders = [];
+      await act(async () => { currentStore!.adjustProgress('jar', 1); });
+      seen.push(jarCount());
+      await waitFor(() => expect(read.started()).toBe(true));
+      await settle();
+      seen.push(jarCount());
+      await act(async () => { read.release(); });
+      await waitFor(() => expect(currentStore?.syncEntries).toEqual([]));
+      seen.push(jarCount());
+      expect(seen).toEqual([4, 4, 4]);
+      // Not one render in between showed 5 (the tap counted twice) or 3 (the tap gone before the count arrived).
+      expect(new Set(jarRenders)).toEqual(new Set([4]));
+    });
+
+    it('shows a decrement once as well: 3 minus one tap reads 2 while the board refreshes', async () => {
+      mockShared.incrementHabitProgress.mockResolvedValue(2);
+      await mountJar();
+      const read = holdNextRead(2);
+      await act(async () => { currentStore!.adjustProgress('jar', -1); });
+      await waitFor(() => expect(read.started()).toBe(true));
+      await settle();
+      expect(jarCount()).toBe(2);
+      await act(async () => { read.release(); });
+      await waitFor(() => expect(currentStore?.syncEntries).toEqual([]));
+      expect(jarCount()).toBe(2);
+    });
+
+    it('counts only the tap still waiting when an earlier one is confirmed: 3, tap, tap reads 5, never 6', async () => {
+      let confirmFirst: (count: number) => void = () => {};
+      mockShared.incrementHabitProgress
+        .mockImplementationOnce(() => new Promise<number>(resolve => { confirmFirst = resolve; }))
+        .mockResolvedValue(5);
+      await mountJar(8); // far from the target, so a double count cannot hide behind the clamp
+      await act(async () => { currentStore!.adjustProgress('jar', 1); });
+      await waitFor(() => expect(mockShared.incrementHabitProgress).toHaveBeenCalledTimes(1));
+      await act(async () => { currentStore!.adjustProgress('jar', 1); });
+      expect(jarCount()).toBe(5);
+      mockShared.fetchTodayHabits.mockResolvedValue([quest, { ...jar, progressCount: 5 }]);
+      const read = holdNextRead(4);
+      await act(async () => { confirmFirst(4); });
+      await waitFor(() => expect(read.started()).toBe(true));
+      await settle();
+      expect(jarCount()).toBe(5);
+      await act(async () => { read.release(); });
+      await waitFor(() => expect(currentStore?.syncEntries).toEqual([]));
+      await waitFor(() => expect(jarCount()).toBe(5));
+    });
+
+    it('stays at the target when the last tap lands: 4 plus one tap reads 5 while the board refreshes', async () => {
+      mockShared.incrementHabitProgress.mockResolvedValue(5);
+      mockShared.fetchTodayHabits.mockResolvedValue([quest, { ...jar, targetCount: 5, progressCount: 4 }]);
+      await mountStore();
+      await waitFor(() => expect(jarCount()).toBe(4));
+      const read = holdNextRead(5);
+      await act(async () => { currentStore!.adjustProgress('jar', 1); });
+      await waitFor(() => expect(read.started()).toBe(true));
+      await settle();
+      expect(jarCount()).toBe(5);
+      expect(byId('jar')?.completed).toBe(true);
+      await act(async () => { read.release(); });
+    });
+
+    it('keeps a confirmed recovery thawed while the board refreshes', async () => {
+      mockShared.fetchTodayHabits.mockResolvedValue([{ ...quest, frozen: true }, jar]);
+      await mountStore();
+      await waitFor(() => expect(byId('habit-1')?.frozen).toBe(true));
+      let release: () => void = () => {};
+      let started = false;
+      mockShared.fetchTodayHabits.mockImplementationOnce(() => {
+        started = true;
+        return new Promise<Quest[]>(resolve => { release = () => resolve([quest, jar]); });
+      });
+      // Not awaited: the call settles only after the held refresh, which this test releases itself.
+      let call: Promise<void> = Promise.resolve();
+      await act(async () => { call = currentStore!.completeRecovery('habit-1'); });
+      await waitFor(() => expect(started).toBe(true));
+      await settle();
+      expect(currentStore?.syncEntries).toEqual([]);
+      expect(byId('habit-1')?.frozen).toBe(false);
+      await act(async () => { release(); await call; });
+    });
+
+    it('drops back to the server count when the tap is refused', async () => {
+      mockShared.incrementHabitProgress.mockRejectedValue({ message: 'habit jar is not eligible on 2026-10-05' });
+      await mountJar();
+      await act(async () => { currentStore!.adjustProgress('jar', 1); });
+      await waitFor(() => expect(currentStore?.failedSyncs).toHaveLength(1));
+      expect(jarCount()).toBe(3);
+    });
   });
 
   it('shows a refused write as Not saved, puts the row back to server truth and surfaces the reason', async () => {

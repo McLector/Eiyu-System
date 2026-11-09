@@ -14,6 +14,7 @@ export interface UseWriteQueueOptions {
   timeZone: () => string | null;
   send: (entry: QueueEntry) => Promise<unknown>;
   readQuest: (habitId: string) => Promise<Quest | undefined>;
+  /** Must record the confirmed result in the cache before its first await: the entry leaves the queue right after that. */
   onApplied: (entry: QueueEntry, result?: unknown) => Promise<void> | void;
   onFailed?: (entry: QueueEntry) => void;
 }
