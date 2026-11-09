@@ -225,6 +225,10 @@ export interface HabitInput {
   genre?: QuestGenre | null;
   /** One-time quests: false means "no set time". Backlog is always untimed, habits always timed. */
   timeSet?: boolean;
+  /** Daily quests only: also track this quest as a skill. Absent leaves an existing skill as it is; false switches it off (it keeps its XP). */
+  trackAsSkill?: boolean;
+  /** Custom mode only, used while trackAsSkill is true. Absent or empty: the skill takes the quest's name. */
+  skillName?: string | null;
 }
 
 /** Normalizes the one field the client still validates (the custom name); the server owns everything else. */
