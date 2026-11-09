@@ -84,6 +84,19 @@ export async function fetchWeeklyReviewAllowance(): Promise<WeeklyReviewAllowanc
 }
 
 /**
+ * The database writes a habit's scheduled days lazily, one batch each time the app asks for them. The review is built on the
+ * server from those rows, so ask for the days up to today first: a day nobody has opened yet would otherwise be missing from the
+ * input. Best effort. If this fails the review is still written, and a missing day is never counted as a miss.
+ */
+async function writeScheduledDays(today: string): Promise<void> {
+  try {
+    await supabase.rpc('ensure_habit_occurrences', { p_through_date: today });
+  } catch {
+    // Ignored on purpose: see above.
+  }
+}
+
+/**
  * The Generate button: one call to the proxy for the current account-local week, then save the result. The server counts
  * the generation inside the proxy (the first one counts), gives it back if the request fails, and refuses with the weekly
  * limit code when both reviews are used, so nothing is reserved here and a refusal writes nothing. Opening the screen never
@@ -95,7 +108,9 @@ export async function generateWeeklySummaryNow(
   now: Date = new Date()
 ): Promise<string> {
   const {access, mailbox, authorization} = await debriefContext(userId, 'generate');
-  const weekStart = mondayDateKey(accountDateKey(now, timeZone));
+  const today = accountDateKey(now, timeZone);
+  const weekStart = mondayDateKey(today);
+  await writeScheduledDays(today);
 
   let summary: string;
   try {
