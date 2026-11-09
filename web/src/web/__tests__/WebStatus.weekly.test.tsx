@@ -156,6 +156,46 @@ describe('web Status weekly review', () => {
     expect(screen.queryByLabelText('Verification code')).not.toBeInTheDocument();
     expect(screen.getByRole('table', {name: /weekly activity/i})).toBeInTheDocument();
   });
+  describe('the review is shown in full', () => {
+    const first = `${'You kept Run going on Monday and Wednesday. '.repeat(10)}END-ONE`;
+    const second = `${'Next week, try one short walk on Friday. '.repeat(10)}END-TWO`;
+    const open = async () => { renderStatus(); await userEvent.setup().click(screen.getByRole('tab', { name: 'WEEKLY REVIEW' })); };
+
+    it('shows two long paragraphs as two paragraphs, with nothing cut and no READ MORE', async () => {
+      expect(first.length + second.length).toBeGreaterThan(800);
+      store.fetchSavedWeeklySummary.mockResolvedValue(`${first}
+
+${second}`);
+      await open();
+      const one = await screen.findByTestId('weekly-summary-paragraph-0');
+      expect(one.tagName).toBe('P');
+      expect(one.textContent).toBe(first);
+      expect(screen.getByTestId('weekly-summary-paragraph-1').textContent).toBe(second);
+      expect(screen.queryByTestId('weekly-summary-paragraph-2')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /read more|show less/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(/…/)).not.toBeInTheDocument();
+    });
+    it('shows one long paragraph in full', async () => {
+      const long = `${'A long reflective sentence. '.repeat(40)}END`;
+      store.fetchSavedWeeklySummary.mockResolvedValue(long);
+      await open();
+      expect((await screen.findByTestId('weekly-summary-paragraph-0')).textContent).toBe(long);
+      expect(screen.queryByTestId('weekly-summary-paragraph-1')).not.toBeInTheDocument();
+    });
+    it('shows text that looks like markup as plain text', async () => {
+      store.fetchSavedWeeklySummary.mockResolvedValue('<b>Bold</b> & "quotes"');
+      await open();
+      const paragraph = await screen.findByTestId('weekly-summary-paragraph-0');
+      expect(paragraph.textContent).toBe('<b>Bold</b> & "quotes"');
+      expect(paragraph.querySelector('b')).toBeNull();
+    });
+    it('shows no review paragraph when there is no review yet', async () => {
+      store.fetchSavedWeeklySummary.mockResolvedValue(null);
+      await open();
+      await screen.findByText(WEEKLY_EMPTY_MESSAGE);
+      expect(screen.queryByTestId('weekly-summary-paragraph-0')).not.toBeInTheDocument();
+    });
+  });
   it('hides an old cached debrief while offline validation is paused', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     queryClient.setQueryData(['weeklySummary', 'user-1'], 'Offline private content');
