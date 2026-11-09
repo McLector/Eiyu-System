@@ -772,7 +772,11 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
     [userId, qc]
   );
 
-  /** The server confirmed a write: record it in the cache first so the row cannot flicker back, then refresh. */
+  /**
+   * The server confirmed a write: record it in the cache first so the row cannot flicker back, then refresh. The queue
+   * clears the entry right after the synchronous part below, so everything the entry showed on the board (completed, undone,
+   * the count, the thaw) has to be in the cache by then; only the refetch is allowed to come after an await.
+   */
   const confirmQueuedWrite = useCallback(
     async (entry: QueueEntry, result?: unknown) => {
       if (!userId) return;
@@ -784,6 +788,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
           if (q.id !== entry.habitId) return q;
           if (entry.kind === 'complete') return { ...q, completed: true };
           if (entry.kind === 'undo') return { ...q, completed: false };
+          if (entry.kind === 'recovery') return { ...q, frozen: false };
           if (entry.kind === 'progress' && count !== undefined && q.targetCount != null) {
             return { ...q, progressCount: count, completed: count >= q.targetCount };
           }

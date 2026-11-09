@@ -50,7 +50,10 @@ export interface WriteQueueDeps {
   send: (entry: QueueEntry) => Promise<unknown>;
   /** A fresh server read of one habit, for resolving an uncertain entry. */
   readQuest: (habitId: string) => Promise<Quest | undefined>;
-  /** The write landed. Awaited before the entry leaves the queue so the board never flickers back. */
+  /**
+   * The write landed. It must put the confirmed result in the board's cache before its first await: the entry leaves the
+   * queue right after that, in the same turn, and the returned promise (the refresh) is awaited after it has gone.
+   */
   onApplied: (entry: QueueEntry, result?: unknown) => Promise<void> | void;
   /** The server refused the write (not a network or auth problem). */
   onFailed?: (entry: QueueEntry) => void;
@@ -170,13 +173,24 @@ export function createWriteQueueEngine(deps: WriteQueueDeps): WriteQueueEngine {
     deps.onFailed?.({ ...entry, status: 'failed', failure: { reason, message } });
   };
 
+  /**
+   * The server confirmed a write. `onApplied` must put the confirmed result in the board's cache before its first await;
+   * the entry leaves the queue in that same turn, so no render sees the result and the waiting entry together (a progress
+   * entry is laid over the cache as a delta, so it would be counted twice). The slow part, the refresh, is awaited after.
+   */
   const applied = async (entry: QueueEntry, result?: unknown) => {
+    let refresh: Promise<void> | void = undefined;
     try {
-      await deps.onApplied(entry, result);
+      refresh = deps.onApplied(entry, result);
+    } catch {
+      // The write landed; a failed hook must not keep it in the queue.
+    }
+    remove(entry.id);
+    try {
+      await refresh;
     } catch {
       // The write landed; a failed refresh must not keep it in the queue.
     }
-    remove(entry.id);
   };
 
   // Nothing jumps over an earlier held action of the same habit: it would be applied out of order after Retry.
