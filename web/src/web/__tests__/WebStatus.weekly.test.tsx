@@ -357,7 +357,7 @@ describe('web Status weekly review', () => {
       expect(await screen.findByRole('button', GENERATE)).toBeEnabled();
       expect(store.generateWeeklySummaryNow).not.toHaveBeenCalled();
       expect(store.setProcessingConsent).toHaveBeenCalledTimes(2);
-      expect(store.setProcessingConsent).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+      expect(store.setProcessingConsent).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
       expect(screen.queryByRole('heading', {name: 'Turn on AI weekly review'})).not.toBeInTheDocument();
     });
   });

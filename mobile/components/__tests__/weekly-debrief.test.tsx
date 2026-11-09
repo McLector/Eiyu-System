@@ -132,7 +132,7 @@ describe('the Turn on AI weekly review card on Status', () => {
     await ready(GENERATE);
     expect(mockGenerate).not.toHaveBeenCalled();
     expect(mockSetConsent).toHaveBeenCalledTimes(2);
-    expect(mockSetConsent).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(mockSetConsent).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
     expect(screen.queryByText('Turn on AI weekly review')).toBeNull();
   });
 });

@@ -24,7 +24,7 @@ const passwordUser: TestUser = { id: 'u2', app_metadata: { provider: 'email' } }
 const CONTINUE = { name: 'CONTINUE' };
 const TERMS = 'I agree to the Privacy Policy & Terms';
 
-const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-08-terms-v2' : null });
+const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-09-terms-v3' : null });
 
 function tree(user: TestUser, onSignOut: jest.Mock) {
   return (
@@ -41,7 +41,7 @@ async function mount(user: TestUser = googleUser, onSignOut: jest.Mock = jest.fn
 
 beforeEach(() => {
   mockStatus.mockReset().mockResolvedValue(terms(false));
-  mockAccept.mockReset().mockResolvedValue({ userId: 'u1', accepted: true, version: '2026-11-08-terms-v2' });
+  mockAccept.mockReset().mockResolvedValue({ userId: 'u1', accepted: true, version: '2026-11-09-terms-v3' });
 });
 
 describe('who sees the Terms screen', () => {

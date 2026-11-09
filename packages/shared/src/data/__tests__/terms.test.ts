@@ -47,7 +47,7 @@ describe('acceptTerms', () => {
   it('sends only the current version and returns the confirmed acceptance', async () => {
     expect(await acceptTerms()).toEqual(accepted);
     expect(rpc).toHaveBeenCalledTimes(1);
-    expect(rpc).toHaveBeenCalledWith('accept_terms', {p_version: '2026-11-08-terms-v2'});
+    expect(rpc).toHaveBeenCalledWith('accept_terms', {p_version: '2026-11-09-terms-v3'});
   });
   it('accepts the confirmation when the expected owner matches', async () => {
     expect(await acceptTerms('owner-a')).toEqual(accepted);

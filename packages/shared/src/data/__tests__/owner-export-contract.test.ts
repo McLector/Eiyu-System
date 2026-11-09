@@ -73,7 +73,7 @@ describe('owner export contract against the database manifest',()=>{
   });
   it('accepts one Terms row and rejects one that belongs to another account or has an extra column',()=>{
    const columns=['user_id','version','accepted_at'];
-   expect(isOwnerExportDocument(document({'private.terms_acceptance':[{user_id:owner,version:'2026-11-08-terms-v2',accepted_at:'2026-11-08T01:00:00+00:00'}]}),owner)).toBe(true);
+   expect(isOwnerExportDocument(document({'private.terms_acceptance':[{user_id:owner,version:'2026-11-09-terms-v3',accepted_at:'2026-11-08T01:00:00+00:00'}]}),owner)).toBe(true);
    expect(isOwnerExportDocument(document({'private.terms_acceptance':[{user_id:'e5200000-0000-4000-8000-0000000000ff',version:'v',accepted_at:'2026-11-08T01:00:00+00:00'}]}),owner)).toBe(false);
    expect(isOwnerExportDocument(document({'private.terms_acceptance':[{...Object.fromEntries(columns.map(c=>[c,c==='user_id'?owner:'x'])),extra:'x'}]}),owner)).toBe(false);
   });

@@ -81,7 +81,7 @@ describe('the Turn on AI weekly review card', () => {
     await waitFor(() => expect(changed).toHaveBeenCalledWith(afterAi));
     expect(mockSave).toHaveBeenCalledTimes(2);
     expect(mockSave).toHaveBeenNthCalledWith(1, 'age-screening', true, '2026-11-08-adult-v1', off);
-    expect(mockSave).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(mockSave).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
     expect(changed).toHaveBeenCalledTimes(1);
   });
 
@@ -164,7 +164,7 @@ describe('the Turn on AI weekly review card', () => {
     await user.press(await screen.findByRole('button', TURN_ON));
     await waitFor(() => expect(changed).toHaveBeenCalledWith(afterAi));
     expect(mockSave).toHaveBeenCalledTimes(1);
-    expect(mockSave).toHaveBeenCalledWith('weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(mockSave).toHaveBeenCalledWith('weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
   });
 
   it('has no birthday, teen, or review-request wording', async () => {
@@ -245,7 +245,7 @@ describe('the Turn on AI weekly review card', () => {
     await view.unmount();
     await act(async () => {release(afterAge);});
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(2));
-    expect(mockSave).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-08-weekly-debrief-v2', afterAge);
+    expect(mockSave).toHaveBeenNthCalledWith(2, 'weekly-debrief', true, '2026-11-09-ai-notice-v3', afterAge);
   });
 
   it('does not run a second Turn on while one is saving', async () => {

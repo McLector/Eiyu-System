@@ -19,7 +19,7 @@ it('sends the Terms version with the name and time zone, and nothing about age o
   await fireEvent.press(screen.getByRole('button', {name: 'Signup'}));
   await waitFor(() => expect(mockSignup).toHaveBeenCalledTimes(1));
   expect(mockSignup).toHaveBeenCalledWith({email: 'hero@example.invalid', password: 'SyntheticPass1!', options: {data: {
-    display_name: 'Hero', time_zone: expect.any(String), terms: {version: '2026-11-08-terms-v2'},
+    display_name: 'Hero', time_zone: expect.any(String), terms: {version: '2026-11-09-terms-v3'},
   }}});
   const data = mockSignup.mock.calls[0][0].options.data;
   expect(data.birth_date).toBeUndefined(); expect(data.processing_consent).toBeUndefined();

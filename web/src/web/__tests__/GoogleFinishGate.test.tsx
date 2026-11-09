@@ -20,7 +20,7 @@ import GoogleFinishGate from '../GoogleFinishGate';
 const googleUser = { id: 'u1', app_metadata: { provider: 'google' } };
 const passwordUser = { id: 'u2', app_metadata: { provider: 'email' } };
 
-const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-08-terms-v2' : null });
+const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-09-terms-v3' : null });
 
 const TERMS = 'I agree to the Privacy Policy & Terms';
 const CONTINUE = { name: 'CONTINUE' };
@@ -33,7 +33,7 @@ function mount(user: { id: string; app_metadata?: Record<string, unknown> } = go
 beforeEach(() => {
   vi.resetAllMocks();
   api.fetchTermsStatus.mockResolvedValue(terms(false));
-  api.acceptTerms.mockResolvedValue({ userId: 'u1', accepted: true, version: '2026-11-08-terms-v2' });
+  api.acceptTerms.mockResolvedValue({ userId: 'u1', accepted: true, version: '2026-11-09-terms-v3' });
 });
 afterEach(cleanup);
 

@@ -21,7 +21,7 @@ vi.mock('@eiyu/shared', async importOriginal => ({
 
 import RequireAuth from '../RequireAuth';
 
-const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-08-terms-v2' : null });
+const terms = (accepted: boolean, userId = 'u1') => ({ userId, accepted, version: accepted ? '2026-11-09-terms-v3' : null });
 
 function mount() {
   return render(
