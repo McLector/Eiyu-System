@@ -55,6 +55,22 @@ describe('QuestEditor accessibility semantics', () => {
     expect(screen.getByRole('checkbox', { name: 'Saturday' }).props.accessibilityState.checked).toBe(true);
   });
 
+  it('lays the seven days on one line as equal columns, named in full for a screen reader', async () => {
+    setup();
+    await renderWithTheme(<QuestEditorScreen />);
+    const row = StyleSheet.flatten(screen.getByTestId('quest-days-row').props.style);
+    expect(row.flexDirection).toBe('row');
+    expect(row.flexWrap).toBe('nowrap');
+    const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const chips = names.map(name => screen.getByRole('checkbox', { name }));
+    expect(chips).toHaveLength(7);
+    for (const chip of chips) {
+      const chipStyle = StyleSheet.flatten(chip.props.style);
+      expect(chipStyle.flex).toBe(1);
+      expect(chipStyle.minWidth).toBe(0);
+    }
+  });
+
   it('exposes named radio choices and keeps one selected value in each group', async () => {
     setup();
     const user = userEvent.setup();

@@ -13,12 +13,14 @@ interface Props {
   disabled?: boolean;
   /** A narrower chip for rows of seven (days); it keeps the 48dp height. */
   compact?: boolean;
+  /** Takes an equal share of its row and may shrink below its label (seven days on a 360dp screen). */
+  fill?: boolean;
   /** What a screen reader says when it should be longer than what is shown ("Monday" for "M"). */
   accessibilityLabel?: string;
   testID?: string;
 }
 
-export function Chip({ label, selected, onPress, kind = 'radio', disabled, compact, accessibilityLabel, testID }: Props) {
+export function Chip({ label, selected, onPress, kind = 'radio', disabled, compact, fill, accessibilityLabel, testID }: Props) {
   const t = useTokens();
   return (
     <Pressable
@@ -30,7 +32,7 @@ export function Chip({ label, selected, onPress, kind = 'radio', disabled, compa
       onPress={onPress}
       style={[
         styles.base,
-        compact ? styles.compact : styles.regular,
+        fill ? styles.fill : compact ? styles.compact : styles.regular,
         selected
           ? { backgroundColor: t['accent-glass'], borderColor: t['accent-border'] }
           : { backgroundColor: 'transparent', borderColor: t['glass-border'] },
@@ -45,6 +47,7 @@ const styles = StyleSheet.create({
   base: { minHeight: 48, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   regular: { minWidth: 44, paddingHorizontal: 12 },
   compact: { minWidth: 40, paddingHorizontal: 4 },
+  fill: { flex: 1, minWidth: 0, paddingHorizontal: 2 },
   disabled: { opacity: 0.5 },
   label: { fontSize: 12, letterSpacing: 0.9 },
 });

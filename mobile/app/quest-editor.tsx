@@ -371,11 +371,11 @@ export default function QuestEditorScreen() {
           {isHabit ? (
             <View>
               <FieldLabel>DAYS</FieldLabel>
-              <View style={styles.row}>
+              <View testID="quest-days-row" style={styles.daysRow}>
                 {DAY_SHORT.map((short, i) => (
                   <Chip
                     key={short}
-                    compact
+                    fill
                     kind="checkbox"
                     label={short}
                     accessibilityLabel={DAY_NAMES[i]}
@@ -481,6 +481,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 11, letterSpacing: 1.2, marginBottom: 6 },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  daysRow: { flexDirection: 'row', flexWrap: 'nowrap', gap: 4 },
   group: { gap: 8 },
   note: { fontSize: 12, lineHeight: 17 },
   trigger: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, justifyContent: 'center' },
