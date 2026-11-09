@@ -114,3 +114,25 @@ describe('ProfileStrip expanding', () => {
     expect(screen.queryByRole('progressbar', { name: /XP progress/ })).toBeNull();
   });
 });
+
+describe('ProfileStrip sizes', () => {
+  it('is a compact strip: 34dp avatar, 15sp name, 12sp title, 28dp rank box', async () => {
+    await strip();
+    expect(screen.getByTestId('board-profile-avatar')).toHaveStyle({ width: 34, height: 34, borderRadius: 17 });
+    expect(screen.getByTestId('board-profile-name')).toHaveStyle({ fontSize: 15 });
+    expect(screen.getByTestId('board-profile-title')).toHaveStyle({ fontSize: 12 });
+    expect(screen.getByTestId('board-profile-rank')).toHaveStyle({ minWidth: 28, minHeight: 28, fontSize: 14 });
+  });
+
+  it('caps the strip text at 1.3 so a large system font cannot swell the Board header', async () => {
+    await strip();
+    for (const id of ['board-profile-name', 'board-profile-title', 'board-profile-rank']) {
+      expect(screen.getByTestId(id)).toHaveProp('maxFontSizeMultiplier', 1.3);
+    }
+  });
+
+  it('still reads the whole strip as one button at least 48dp tall', async () => {
+    await strip();
+    expect(screen.getByRole('button', { name: /Yuki Tanaka.*rank C/ })).toHaveStyle({ minHeight: 48 });
+  });
+});
