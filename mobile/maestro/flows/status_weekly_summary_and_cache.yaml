@@ -9,6 +9,25 @@ appId: com.mclector.eiyusystem
 - extendedWaitUntil:
     notVisible: "Reading the week.*"
     timeout: 20000
+# Opening Status only reads: it shows the saved review (or an empty line) and the
+# server's count for the week. It never writes a review by itself.
+- extendedWaitUntil:
+    visible: ".*of 2 used this week.*"
+    timeout: 20000
+
+# A review is written only when the button is tapped. If this week has none yet,
+# generate one. (The count is shared by the account, so this flow does not assume
+# which run of the week it is: it only requires that generating resolves out of
+# its in-flight state.)
+- runFlow:
+    when:
+      visible: "GENERATE REVIEW"
+    commands:
+      - tapOn: "GENERATE REVIEW"
+      - extendedWaitUntil:
+          notVisible: "GENERATING…"
+          timeout: 60000
+
 # Live success requires an actual generated paragraph. Readable errors are
 # covered by the local failure tests, not accepted as a live-success pass.
 - assertVisible:
@@ -24,14 +43,12 @@ appId: com.mclector.eiyusystem
     id: "weekly-summary-content"
     text: ".+"
 
-# Regenerate button (Slice 2.1) - this flow runs against the shared,
-# persistent Maestro test account, whose daily regen count carries over
-# between runs. So this does NOT assert which outcome follows a tap (a new
-# paragraph vs. the "used both regenerations" cap message) - only that
-# tapping regenerate always resolves out of its in-flight state, never
-# leaves the button stuck on "REGENERATING…".
+# REGENERATE (the second review of the week). The account's count carries over
+# between runs, so at 2 of 2 the button is disabled and a tap does nothing; this
+# does NOT assert which outcome follows, only that a tap never leaves the button
+# stuck on "GENERATING…".
 - assertVisible: ".*REGENERATE.*"
 - tapOn: ".*REGENERATE.*"
 - extendedWaitUntil:
-    notVisible: "REGENERATING…"
-    timeout: 15000
+    notVisible: "GENERATING…"
+    timeout: 60000
