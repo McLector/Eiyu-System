@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AI_NOTICE_VERSION, fetchProcessingAccess, formatError, normalizeProfileEdit, profileInitials, RANK_CONFIG, setProcessingConsent, type ProcessingAccess } from '@eiyu/shared';
+import { accountAccessibilityLabel, AI_NOTICE_VERSION, fetchProcessingAccess, formatError, normalizeProfileEdit, PERCEIVED_TITLE_LABEL, profileInitials, RANK_CONFIG, setProcessingConsent, type ProcessingAccess } from '@eiyu/shared';
 import {OwnerExport} from '@/components/eiyu/owner-export';
 
 import ArchivedHabitsSheet from '@/components/eiyu/archived-habits-sheet';
@@ -18,10 +18,13 @@ import { useAuth } from '@/contexts/auth-store';
 import { useEiyu } from '@/contexts/eiyu-store';
 import { useTokens } from '@/contexts/theme-store';
 
+/** How far the header's text may grow with the system font size. Beyond this it would push the rank off a 360dp screen. */
+const CHROME_FONT_CAP = 1.3;
+
 type OpenSheet = 'menu' | 'profile' | 'settings' | 'archived' | null;
 const ROUTE_SHEETS = ['profile', 'settings', 'archived'] as const;
 
-const AI_UNAVAILABLE = 'AI weekly review settings are unavailable right now. You can still edit your name and class.';
+const AI_UNAVAILABLE = 'AI weekly review settings are unavailable right now. You can still edit your name and perceived title.';
 
 /** The server reports a stale decision with code EP002; Supabase errors are plain objects, not Error instances. */
 function isStale(err: unknown) {
@@ -128,7 +131,7 @@ function ProfileSheet({ onClose, userId }: { onClose: () => void; userId: string
         )}>
         <View style={styles.form}>
           <Field label="Display name" value={displayName} editable={!pending} onChangeText={setDisplayName} autoFocus />
-          <Field label="Class" value={userClass} editable={!pending} onChangeText={setUserClass} />
+          <Field label={PERCEIVED_TITLE_LABEL} value={userClass} editable={!pending} onChangeText={setUserClass} />
           <View style={styles.ai} accessibilityLabel="AI weekly review">
             <AppText accessibilityRole="header" style={[styles.aiTitle, { color: t.text, fontFamily: fonts.display }]}>AI weekly review</AppText>
             {aiUnavailable ? <AppText style={[styles.aiText, { color: t['muted-flat'], fontFamily: fonts.body }]}>{AI_UNAVAILABLE}</AppText> : null}
@@ -176,7 +179,7 @@ export default function AccountHeader() {
   }, [account]);
 
   const rankCfg = RANK_CONFIG[user.rank];
-  const accountLabel = `${user.name}, ${user.userClass}, rank ${user.rank}`;
+  const accountLabel = accountAccessibilityLabel(user.name, user.userClass, user.rank);
 
   const logout = async () => {
     if (logoutPending) return;
@@ -217,11 +220,11 @@ export default function AccountHeader() {
           <View style={[styles.avatar, { backgroundColor: t['accent-glass'], borderColor: t['accent-border'] }]}>
             <AppText style={[styles.avatarText, { color: t['accent-text'], fontFamily: fonts.display }]}>{profileInitials(user.name)}</AppText>
           </View>
-          <View style={styles.accountCopy}>
-            <AppText numberOfLines={1} style={[styles.accountName, { color: t.text, fontFamily: fonts.display }]}>{user.name}</AppText>
-            <AppText numberOfLines={1} style={[styles.accountClass, { color: t['muted-flat'], fontFamily: fonts.body }]}>{user.userClass}</AppText>
+          <View testID="account-copy" style={styles.accountCopy}>
+            <AppText testID="account-name" numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.accountName, { color: t.text, fontFamily: fonts.display }]}>{user.name}</AppText>
+            <AppText testID="account-title" numberOfLines={1} maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.accountClass, { color: t['muted-flat'], fontFamily: fonts.body }]}>{user.userClass}</AppText>
           </View>
-          <AppText style={[styles.rank, { color: rankCfg.color, borderColor: rankCfg.color }]}>{user.rank}</AppText>
+          <AppText testID="account-rank" maxFontSizeMultiplier={CHROME_FONT_CAP} style={[styles.rank, { color: rankCfg.color, borderColor: rankCfg.color }]}>{user.rank}</AppText>
         </Pressable>
       </View>
 
@@ -259,9 +262,9 @@ const styles = StyleSheet.create({
   accountTrigger: { maxWidth: '58%', minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 7, padding: 3, flexShrink: 1 },
   avatar: { minWidth: 30, minHeight: 30, paddingHorizontal: 3, paddingVertical: 3, borderRadius: 15, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   avatarText: { fontSize: 11, fontWeight: '700' },
-  accountCopy: { flex: 1, minWidth: 0 },
-  accountName: { fontSize: 13 },
-  accountClass: { fontSize: 10, marginTop: 1 },
+  accountCopy: { flexShrink: 1, minWidth: 0 },
+  accountName: { fontSize: 14 },
+  accountClass: { fontSize: 12, marginTop: 1 },
   rank: { minWidth: 27, minHeight: 27, paddingHorizontal: 3, paddingVertical: 2, borderWidth: 1.5, borderRadius: 4, textAlign: 'center', textAlignVertical: 'center', fontFamily: 'Rajdhani_700Bold', fontSize: 13, flexShrink: 0 },
   menuItem: { minHeight: 52, justifyContent: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   menuText: { fontSize: 16, letterSpacing: 0.6 },
