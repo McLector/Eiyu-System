@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
-import { fetchOrCreateWeeklySummary, formatError, regenerateWeeklySummary, isWeeklySummaryLimitError, subscribeMailboxChanges, MAILBOX_MESSAGE } from '@eiyu/shared';
-import {fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus, subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess} from '@eiyu/shared';
+import {
+  generateWeeklySummaryNow, fetchWeeklyReviewAllowance, formatError, isWeeklySummaryLimitError, subscribeMailboxChanges, MAILBOX_MESSAGE,
+  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE, type WeeklyReviewAllowance,
+  fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus, subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess,
+} from '@eiyu/shared';
 import { MailboxVerification } from './mailbox-verification';
 import {DebriefConsent} from './debrief-consent';
 
@@ -15,8 +18,9 @@ import { useTokens } from '@/contexts/theme-store';
 const SHORT_LIMIT = 160;
 
 /**
- * The AI weekly debrief. The summary is requested as soon as Status opens (not when the Weekly view is chosen): generating
- * one is a cold chain of reads, an Edge Function and a model call, and starting early hides that behind the other views.
+ * The AI weekly debrief. Opening Status only reads: the saved review and this week's count are requested as soon as Status opens
+ * (not when the Weekly view is chosen), which hides the reads behind the other views. A review is written only when the person
+ * taps Generate, and the server counts it, so two a week hold across devices.
  */
 export function WeeklyDebrief({ userId, timeZone }: { userId: string | undefined; timeZone: string }) {
   return <AccountWeeklyDebrief key={`${userId}:${timeZone}`} userId={userId} timeZone={timeZone} />;
@@ -24,20 +28,43 @@ export function WeeklyDebrief({ userId, timeZone }: { userId: string | undefined
 function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined; timeZone: string }) {
   const t = useTokens();
   const [summary, setSummary] = useState<string | null>(null);
+  // `summary === null` alone cannot tell "still reading" from "no review this week", so the read says when it is done.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  const [regenerating, setRegenerating] = useState(false);
-  const [regenerateError, setRegenerateError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [allowance, setAllowance] = useState<WeeklyReviewAllowance | null>(null);
+  const [allowanceError, setAllowanceError] = useState<string | null>(null);
+  const [allowanceReading, setAllowanceReading] = useState(false);
   const [processing, setProcessing] = useState<ProcessingAccess | null>(null);
   const revision = useRef(0);
+  const generatingNow = useRef(false);
   useEffect(() => {
     const invalidate = () => { revision.current++; };
-    const refresh = () => { invalidate(); setSummary(null); setError(current => current?.includes(MAILBOX_MESSAGE) ? current : null); setRegenerateError(null); setRegenerating(false); setAttempt(n => n + 1); };
+    const refresh = () => { invalidate(); setSummary(null); setLoaded(false); setError(current => current?.includes(MAILBOX_MESSAGE) ? current : null); setGenerateError(null); setGenerating(false); generatingNow.current = false; setAttempt(n => n + 1); };
     const mailbox = subscribeMailboxChanges(refresh);
     const permissions = subscribeProcessingAccessChanges(refresh);
     const foreground = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { invalidate(); mailbox(); permissions(); foreground.remove(); };
+  }, []);
+
+  /** Reads this week's count. A failed read hides the old number rather than leaving one that may be stale. */
+  const readAllowance = useCallback(async (forRevision: number) => {
+    setAllowanceReading(true);
+    try {
+      const next = await fetchWeeklyReviewAllowance();
+      if (revision.current !== forRevision) return;
+      setAllowance(next);
+      setAllowanceError(null);
+    } catch (err) {
+      if (revision.current !== forRevision) return;
+      setAllowance(null);
+      setAllowanceError(formatError(err));
+    } finally {
+      if (revision.current === forRevision) setAllowanceReading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -45,38 +72,46 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
     let cancelled = false;
     const current = revision.current;
     setSummary(null);
+    setLoaded(false);
     setError(current => current?.includes(MAILBOX_MESSAGE) ? current : null);
     const load = async () => {
       const access = await fetchProcessingAccess();
       if (cancelled || current !== revision.current) return null;
       if (access.userId !== userId) throw new Error(PROCESSING_ACCESS_MESSAGE);
       setProcessing(access);
-      if (access.canGenerateDebrief) return fetchOrCreateWeeklySummary(userId, timeZone);
-      if (access.canReadDebrief) return fetchSavedWeeklySummary(userId, timeZone);
+      if (access.canGenerateDebrief) void readAllowance(current);
+      // Opening only reads. A review is written when the person taps Generate, never on open.
+      if (access.canGenerateDebrief || access.canReadDebrief) return {text: await fetchSavedWeeklySummary(userId, timeZone)};
       const mailbox = await fetchMailboxStatus();
       if (cancelled || current !== revision.current) return null;
       if (mailbox.userId !== userId) throw new Error(PROCESSING_ACCESS_MESSAGE);
       throw new Error(!mailbox.verified ? MAILBOX_MESSAGE : PROCESSING_ACCESS_MESSAGE);
     };
     load()
-      .then(text => { if (!cancelled) { setError(null); setSummary(text); } })
+      .then(result => { if (!cancelled && result) { setError(null); setSummary(result.text); setLoaded(true); } })
       .catch(err => { if (!cancelled) setError(formatError(err)); });
     return () => { cancelled = true; };
-  }, [userId, timeZone, attempt]);
+  }, [userId, timeZone, attempt, readAllowance]);
 
-  const regenerate = async () => {
-    if (!userId || regenerating || summary === null || !processing?.canGenerateDebrief) return;
+  const canGenerate = !!processing?.canGenerateDebrief;
+  const hasReview = summary !== null;
+  const canTap = canGenerate && loaded && !generating && !allowanceReading && !!allowance && allowance.remaining > 0;
+
+  const generate = async () => {
+    if (!userId || generatingNow.current || !canTap) return;
+    generatingNow.current = true;
     const current = revision.current;
-    setRegenerating(true);
-    setRegenerateError(null);
+    setGenerating(true);
+    setGenerateError(null);
     try {
-      const next = await regenerateWeeklySummary(userId, timeZone);
+      const next = await generateWeeklySummaryNow(userId, timeZone);
       if (revision.current === current) setSummary(next);
     } catch (err) {
-      if (revision.current !== current) return;
-      setRegenerateError(isWeeklySummaryLimitError(err) ? "You've used both regenerations for today — more tomorrow" : formatError(err));
+      if (revision.current === current) setGenerateError(isWeeklySummaryLimitError(err) ? WEEKLY_LIMIT_MESSAGE : formatError(err));
     } finally {
-      if (revision.current === current) setRegenerating(false);
+      if (revision.current === current) { generatingNow.current = false; setGenerating(false); }
+      // Whatever happened, read the count again: a refused or failed try is given back by the server, so it may not have moved.
+      void readAllowance(revision.current);
     }
   };
 
@@ -85,6 +120,8 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
   const cardOnly = showCard && !processing?.canReadDebrief;
   const long = summary !== null && summary.length > SHORT_LIMIT;
   const shown = summary === null ? '' : expanded || !long ? summary : `${summary.slice(0, SHORT_LIMIT).trimEnd()}…`;
+  const mutedBody = [styles.body, { color: t['muted-flat'], fontFamily: fonts.body }];
+  const noteStyle = [styles.note, { color: t['dim-flat'], fontFamily: fonts.body }];
 
   return (
     <SignaturePanel style={styles.panel}>
@@ -93,10 +130,10 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
         <AppText style={[styles.title, { color: t['accent-text'], fontFamily: fonts.display }]}>WEEKLY DEBRIEF</AppText>
         <Button
           variant="secondary"
-          label={regenerating ? 'REGENERATING…' : 'REGENERATE'}
-          accessibilityLabel="Regenerate weekly summary"
-          disabled={regenerating || summary === null || !processing?.canGenerateDebrief}
-          onPress={() => void regenerate()}
+          label={generating ? 'GENERATING…' : hasReview ? 'REGENERATE' : 'GENERATE REVIEW'}
+          accessibilityLabel={hasReview ? 'Regenerate weekly review' : 'Generate weekly review'}
+          disabled={!canTap}
+          onPress={() => void generate()}
         />
       </View>
       {processing && userId ? <DebriefConsent userId={userId} access={processing} onChanged={setProcessing}/> : null}
@@ -108,13 +145,25 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
           <Button variant="secondary" label="RETRY" accessibilityLabel="Retry weekly summary" onPress={() => setAttempt(n => n + 1)} />
         </View>
       ) : processing && !processing.canGenerateDebrief && summary === null ? (
-        <AppText style={[styles.body, {color: t['muted-flat'], fontFamily: fonts.body}]}>AI permission is off. Ordinary quests remain available. Saved debriefs appear here when reading is permitted.</AppText>
-      ) : summary === null ? (
-        <AppText style={[styles.body, { color: t['muted-flat'], fontFamily: fonts.body }]}>Reading the week&apos;s signs…</AppText>
+        <AppText style={mutedBody}>AI permission is off. Ordinary quests remain available. Saved debriefs appear here when reading is permitted.</AppText>
+      ) : !loaded ? (
+        <AppText style={mutedBody}>Reading the week&apos;s signs…</AppText>
       ) : (
         <>
-          {regenerateError ? <AppText accessibilityRole="alert" style={[styles.note, { color: t.danger, fontFamily: fonts.body }]}>{regenerateError}</AppText> : null}
-          <AppText testID="weekly-summary-content" style={[styles.body, { color: t['muted-flat'], fontFamily: fonts.body }]}>{shown}</AppText>
+          {canGenerate && allowance ? <AppText style={noteStyle}>{weeklyAllowanceLine(allowance)}</AppText> : null}
+          {canGenerate && !allowance && allowanceError ? (
+            <View style={styles.errorBlock}>
+              <AppText style={noteStyle}>{allowanceError}</AppText>
+              <Button variant="secondary" label="RETRY" accessibilityLabel="Retry weekly review count" disabled={allowanceReading} onPress={() => void readAllowance(revision.current)} />
+            </View>
+          ) : null}
+          {canGenerate && allowance?.remaining === 0 && generateError !== WEEKLY_LIMIT_MESSAGE ? <AppText style={noteStyle}>{WEEKLY_LIMIT_MESSAGE}</AppText> : null}
+          {generateError ? <AppText accessibilityRole="alert" style={[styles.note, { color: t.danger, fontFamily: fonts.body }]}>{generateError}</AppText> : null}
+          {summary === null && canGenerate ? (
+            <AppText testID="weekly-summary-empty" style={mutedBody}>{WEEKLY_EMPTY_MESSAGE}</AppText>
+          ) : (
+            <AppText testID="weekly-summary-content" style={mutedBody}>{shown}</AppText>
+          )}
           {long ? (
             <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'SHOW LESS' : 'READ MORE'} onPress={() => setExpanded(v => !v)} style={styles.more}>
               <AppText style={[styles.moreText, { color: t['accent-text'], fontFamily: fonts.display }]}>{expanded ? 'SHOW LESS ↑' : 'READ MORE ↓'}</AppText>

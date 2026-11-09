@@ -1,22 +1,24 @@
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { initialUser, WeeklySummaryLimitError, WEEKLY_REVIEW_COPY, type UserProfile, type WeeklyDayDatum } from '@eiyu/shared';
+import { initialUser, WeeklySummaryLimitError, WEEKLY_REVIEW_COPY, WEEKLY_LIMIT_MESSAGE, type UserProfile, type WeeklyDayDatum } from '@eiyu/shared';
 
 import { renderWithTheme } from '../ui/test-theme';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const mockFetchOrCreateWeeklySummary = jest.fn();
+const mockFetchSavedWeeklySummary = jest.fn();
 const mockFetchWeeklyReview = jest.fn();
-const mockRegenerateWeeklySummary = jest.fn();
+const mockGenerateWeeklySummaryNow = jest.fn();
+const mockFetchWeeklyReviewAllowance = jest.fn();
 const mockProcessing = jest.fn();
 const mockFetchMailboxStatus = jest.fn(async () => ({ userId: 'user-1', version: 1, verified: false }));
 let mockOnAccessChanged: (() => void) | null = null;
 let mockOnMailboxChanged: (() => void) | null = null;
 jest.mock('@eiyu/shared', () => ({
   ...jest.requireActual('@eiyu/shared'),
-  fetchOrCreateWeeklySummary: (...args: unknown[]) => mockFetchOrCreateWeeklySummary(...args),
+  fetchSavedWeeklySummary: (...args: unknown[]) => mockFetchSavedWeeklySummary(...args),
   fetchWeeklyReview: (...args: unknown[]) => mockFetchWeeklyReview(...args),
-  regenerateWeeklySummary: (...args: unknown[]) => mockRegenerateWeeklySummary(...args),
+  generateWeeklySummaryNow: (...args: unknown[]) => mockGenerateWeeklySummaryNow(...args),
+  fetchWeeklyReviewAllowance: () => mockFetchWeeklyReviewAllowance(),
   fetchProcessingAccess: () => mockProcessing(),
   subscribeProcessingAccessChanges: (listener: () => void) => { mockOnAccessChanged = listener; return () => { mockOnAccessChanged = null; }; },
   fetchMailboxStatus: () => mockFetchMailboxStatus(),
@@ -57,15 +59,16 @@ describe('StatusScreen views', () => {
   it('hides an AI summary after the AI permission changes without removing quest statistics', async () => {
     await mount(); await goto('WEEKLY');
     expect(await screen.findByTestId('weekly-summary-content')).toHaveTextContent(summary);
-    mockFetchOrCreateWeeklySummary.mockRejectedValue(new Error('Weekly review needs the 18+ box, the AI agreement and a verified email. Turn it on from the Status page.'));
+    mockFetchSavedWeeklySummary.mockRejectedValue(new Error('Weekly review needs the 18+ box, the AI agreement and a verified email. Turn it on from the Status page.'));
     await act(async () => { mockOnAccessChanged?.(); });
     await waitFor(() => expect(screen.queryByTestId('weekly-summary-content')).toBeNull());
     expect(screen.getByRole('radio', { name: 'STATS' })).toBeOnTheScreen();
   });
   beforeEach(() => {
-    mockFetchOrCreateWeeklySummary.mockReset().mockResolvedValue(summary);
+    mockFetchSavedWeeklySummary.mockReset().mockResolvedValue(summary);
     mockFetchWeeklyReview.mockReset().mockResolvedValue(week);
-    mockRegenerateWeeklySummary.mockReset().mockResolvedValue('A fresh paragraph.');
+    mockGenerateWeeklySummaryNow.mockReset().mockResolvedValue('A fresh paragraph.');
+    mockFetchWeeklyReviewAllowance.mockReset().mockResolvedValue({ limit: 2, used: 1, remaining: 1, weekStart: '2026-09-07', resetsOn: '2026-09-14' });
     mockProcessing.mockReset().mockResolvedValue({contractVersion: 1, userId: 'user-1', ageVersion: 1, consentVersion: 1, authorityVersion: 0, mailboxVersion: 1,
       ageEligible: true, ageConsent: true, aiConsent: true, canReadDebrief: true, canGenerateDebrief: true, authorityState: 'not-required'});
   });
@@ -101,7 +104,7 @@ describe('StatusScreen views', () => {
 
 describe('StatusScreen STATS', () => {
   it('offers mailbox verification in the debrief while quest statistics stay visible', async () => {
-    mockFetchOrCreateWeeklySummary.mockRejectedValue(new Error('Verify your email to access your weekly debrief.'));
+    mockFetchSavedWeeklySummary.mockRejectedValue(new Error('Verify your email to access your weekly debrief.'));
     await mount();
     await userEvent.setup().press(screen.getByRole('radio', { name: 'WEEKLY' }));
     expect(await screen.findByRole('button', { name: 'Send verification email' })).toBeTruthy();
@@ -110,7 +113,7 @@ describe('StatusScreen STATS', () => {
     expect(screen.getByRole('radio', { name: 'STATS' })).toBeChecked();
   });
   beforeEach(() => {
-    mockFetchOrCreateWeeklySummary.mockReset().mockResolvedValue(summary);
+    mockFetchSavedWeeklySummary.mockReset().mockResolvedValue(summary);
     mockFetchWeeklyReview.mockReset().mockResolvedValue(week);
   });
 
@@ -141,7 +144,7 @@ describe('StatusScreen STATS', () => {
 
 describe('StatusScreen HERO', () => {
   beforeEach(() => {
-    mockFetchOrCreateWeeklySummary.mockReset().mockResolvedValue(summary);
+    mockFetchSavedWeeklySummary.mockReset().mockResolvedValue(summary);
     mockFetchWeeklyReview.mockReset().mockResolvedValue(week);
   });
 
@@ -168,10 +171,11 @@ describe('StatusScreen WEEKLY', () => {
   it.each(['permission', 'mailbox'])('keeps late regeneration hidden while %s eligibility is being rechecked', async kind => {
     let finishRegeneration!: (value: string) => void;
     let finishRecheck!: (value: string) => void;
-    mockRegenerateWeeklySummary.mockReturnValue(new Promise<string>(resolve => { finishRegeneration = resolve; }));
+    mockGenerateWeeklySummaryNow.mockReturnValue(new Promise<string>(resolve => { finishRegeneration = resolve; }));
     await mount(); await goto('WEEKLY'); await screen.findByTestId('weekly-summary-content');
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
-    mockFetchOrCreateWeeklySummary.mockReturnValue(new Promise<string>(resolve => { finishRecheck = resolve; }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
+    mockFetchSavedWeeklySummary.mockReturnValue(new Promise<string>(resolve => { finishRecheck = resolve; }));
     await act(async () => { (kind === 'permission' ? mockOnAccessChanged : mockOnMailboxChanged)?.(); });
     expect(screen.queryByTestId('weekly-summary-content')).toBeNull();
     await act(async () => { finishRegeneration('Late private content'); });
@@ -183,29 +187,31 @@ describe('StatusScreen WEEKLY', () => {
   });
   it('discards a regeneration that completes after eligibility invalidation', async () => {
     let resolve!: (value: string) => void;
-    mockRegenerateWeeklySummary.mockReturnValue(new Promise<string>(done => { resolve = done; }));
+    mockGenerateWeeklySummaryNow.mockReturnValue(new Promise<string>(done => { resolve = done; }));
     await mount(); await goto('WEEKLY'); await screen.findByTestId('weekly-summary-content');
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
-    mockFetchOrCreateWeeklySummary.mockRejectedValue(new Error('Weekly review needs the 18+ box, the AI agreement and a verified email. Turn it on from the Status page.'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
+    mockFetchSavedWeeklySummary.mockRejectedValue(new Error('Weekly review needs the 18+ box, the AI agreement and a verified email. Turn it on from the Status page.'));
     await act(async () => { mockOnAccessChanged?.(); });
     await waitFor(() => expect(screen.queryByTestId('weekly-summary-content')).toBeNull());
     await act(async () => { resolve('Late private content'); });
     expect(screen.queryByText('Late private content')).toBeNull();
   });
   beforeEach(() => {
-    mockFetchOrCreateWeeklySummary.mockReset().mockResolvedValue(summary);
+    mockFetchSavedWeeklySummary.mockReset().mockResolvedValue(summary);
     mockFetchWeeklyReview.mockReset().mockResolvedValue(week);
-    mockRegenerateWeeklySummary.mockReset().mockResolvedValue('A fresh paragraph.');
+    mockGenerateWeeklySummaryNow.mockReset().mockResolvedValue('A fresh paragraph.');
+    mockFetchWeeklyReviewAllowance.mockReset().mockResolvedValue({ limit: 2, used: 1, remaining: 1, weekStart: '2026-09-07', resetsOn: '2026-09-14' });
   });
 
   it('prefetches the summary when Status opens, not when the tab is pressed, and reuses it', async () => {
     await mount();
-    await waitFor(() => expect(mockFetchOrCreateWeeklySummary).toHaveBeenCalledWith('user-1', 'UTC'));
+    await waitFor(() => expect(mockFetchSavedWeeklySummary).toHaveBeenCalledWith('user-1', 'UTC'));
     await goto('WEEKLY');
     await waitFor(() => expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent(summary));
     await goto('STATS');
     await goto('WEEKLY');
-    expect(mockFetchOrCreateWeeklySummary).toHaveBeenCalledTimes(1);
+    expect(mockFetchSavedWeeklySummary).toHaveBeenCalledTimes(1);
   });
 
   it('reads the last seven days only once the Weekly view is opened', async () => {
@@ -228,14 +234,14 @@ describe('StatusScreen WEEKLY', () => {
   });
 
   it('shows a reading state while the summary is pending', async () => {
-    mockFetchOrCreateWeeklySummary.mockReturnValue(new Promise(() => {}));
+    mockFetchSavedWeeklySummary.mockReturnValue(new Promise(() => {}));
     await mount();
     await goto('WEEKLY');
     expect(screen.getByText(/Reading the week.s signs/)).toBeOnTheScreen();
   });
 
   it('reports a failed summary as an alert with Retry that reads it again', async () => {
-    mockFetchOrCreateWeeklySummary.mockRejectedValueOnce(new Error('archive down'));
+    mockFetchSavedWeeklySummary.mockRejectedValueOnce(new Error('archive down'));
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
@@ -246,7 +252,7 @@ describe('StatusScreen WEEKLY', () => {
 
   it('shortens a long summary behind READ MORE and SHOW LESS', async () => {
     const long = `${'A long reflective sentence. '.repeat(12)}END`;
-    mockFetchOrCreateWeeklySummary.mockResolvedValue(long);
+    mockFetchSavedWeeklySummary.mockResolvedValue(long);
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
@@ -265,57 +271,68 @@ describe('StatusScreen WEEKLY', () => {
     expect(screen.queryByRole('button', { name: 'READ MORE' })).toBeNull();
   });
 
-  it('regenerates the summary, and holds the button until there is one to replace', async () => {
-    mockFetchOrCreateWeeklySummary.mockReturnValue(new Promise(() => {}));
+  it('holds the button until the review and the count have loaded', async () => {
+    mockFetchSavedWeeklySummary.mockReturnValue(new Promise(() => {}));
     await mount();
     await goto('WEEKLY');
-    expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^(Re)?generate weekly review$/i })).toBeDisabled();
   });
 
-  it('replaces the summary when regenerated', async () => {
+  it('replaces the summary when generated again', async () => {
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
-    await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
     await waitFor(() => expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent('A fresh paragraph.'));
   });
 
-  // What the app really receives: regenerateWeeklySummary turns the server's refusal into this typed error; the raw
-  // PostgrestError text is the one migration 030 raises. Both must read as the plain-words limit message.
+  // What the app really receives: generateWeeklySummaryNow turns the proxy's refusal into the typed error, and the proxy body
+  // carries the stable code. Either way it reads as the plain-words Monday message; the server's own wording never decides it.
   it.each([
     ['the typed limit error', () => new WeeklySummaryLimitError()],
-    ['the raw server refusal', () => Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' })],
-  ])('explains the daily regeneration cap in plain words for %s', async (_label, makeError) => {
-    mockRegenerateWeeklySummary.mockRejectedValue(makeError());
+    ['an error carrying the weekly limit code', () => Object.assign(new Error('You have used both weekly reviews for this week.'), { code: 'weekly-summary-limit' })],
+  ])('says more reviews come on Monday for %s', async (_label, makeError) => {
+    mockGenerateWeeklySummaryNow.mockRejectedValue(makeError());
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
-    await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
-    expect(await screen.findByText(/used both regenerations for today/)).toBeOnTheScreen();
-    expect(screen.queryByText(/regeneration limit reached/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
+    expect(await screen.findByText(WEEKLY_LIMIT_MESSAGE)).toBeOnTheScreen();
+    expect(screen.queryByText(/tomorrow|today/i)).toBeNull();
     expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent(summary);
   });
 
-  it('does not call a different P0001 refusal the daily limit', async () => {
-    mockRegenerateWeeklySummary.mockRejectedValue(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }));
+  it('does not treat the old daily-limit database text as the weekly limit', async () => {
+    mockGenerateWeeklySummaryNow.mockRejectedValue(Object.assign(new Error('daily summary regeneration limit reached'), { code: 'P0001' }));
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
-    await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
+    expect(await screen.findByText(/daily summary regeneration limit reached/)).toBeOnTheScreen();
+    expect(screen.queryByText(WEEKLY_LIMIT_MESSAGE)).toBeNull();
+  });
+
+  it('does not call a different P0001 refusal the weekly limit', async () => {
+    mockGenerateWeeklySummaryNow.mockRejectedValue(Object.assign(new Error('requested week is not the current account week'), { code: 'P0001' }));
+    const user = userEvent.setup();
+    await mount();
+    await goto('WEEKLY');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
     expect(await screen.findByText(/requested week is not the current account week/)).toBeOnTheScreen();
-    expect(screen.queryByText(/used both regenerations for today/)).toBeNull();
+    expect(screen.queryByText(WEEKLY_LIMIT_MESSAGE)).toBeNull();
   });
 
   it('shows any other regeneration failure as it is', async () => {
-    mockRegenerateWeeklySummary.mockRejectedValue(new Error('model unavailable'));
+    mockGenerateWeeklySummaryNow.mockRejectedValue(new Error('model unavailable'));
     const user = userEvent.setup();
     await mount();
     await goto('WEEKLY');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly summary' })).toBeEnabled());
-    await user.press(screen.getByRole('button', { name: 'Regenerate weekly summary' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Regenerate weekly review' })).toBeEnabled());
+    await user.press(screen.getByRole('button', { name: 'Regenerate weekly review' }));
     expect(await screen.findByText(/model unavailable/)).toBeOnTheScreen();
   });
 });
