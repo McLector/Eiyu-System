@@ -112,11 +112,11 @@ describe('native account header', () => {
       expect(screen.queryByRole('checkbox')).toBeNull();
     });
 
-    it('keeps Download your data and the name and class fields', async () => {
+    it('keeps Download your data and the name and perceived title fields', async () => {
       const user = userEvent.setup(); await renderWithTheme(<AccountHeader />); await openProfile(user);
       expect(await screen.findByRole('button', { name: 'Prepare data download' })).toBeEnabled();
       expect(screen.getByLabelText('Display name').props.value).toBe('Yuki Tanaka');
-      expect(screen.getByLabelText('Class').props.value).toBe('Ranger');
+      expect(screen.getByLabelText('Perceived title').props.value).toBe('Ranger');
     });
 
     it('stays usable when the AI access read fails, and says the AI choice is unavailable', async () => {
@@ -335,7 +335,7 @@ describe('native account header', () => {
     await user.press(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('button', { name: 'Saving' })).toBeDisabled();
     expect(screen.getByLabelText('Display name').props.editable).toBe(false);
-    expect(screen.getByLabelText('Class').props.editable).toBe(false);
+    expect(screen.getByLabelText('Perceived title').props.editable).toBe(false);
     expect(mockSaveProfile).toHaveBeenCalledTimes(1);
     await act(async () => reject(new Error('server unavailable')));
     expect(screen.getByText('server unavailable')).toBeOnTheScreen();
