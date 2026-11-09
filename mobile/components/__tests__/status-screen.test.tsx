@@ -250,18 +250,41 @@ describe('StatusScreen WEEKLY', () => {
     await waitFor(() => expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent(summary));
   });
 
-  it('shortens a long summary behind READ MORE and SHOW LESS', async () => {
-    const long = `${'A long reflective sentence. '.repeat(12)}END`;
-    mockFetchSavedWeeklySummary.mockResolvedValue(long);
-    const user = userEvent.setup();
+  it('shows a two-paragraph review in full: each paragraph on its own, nothing cut, no READ MORE', async () => {
+    const first = `${'You kept Run going on Monday and Wednesday. '.repeat(10)}END-ONE`;
+    const second = `${'Next week, try one short walk on Friday. '.repeat(10)}END-TWO`;
+    expect(first.length + second.length).toBeGreaterThan(800);
+    mockFetchSavedWeeklySummary.mockResolvedValue(`${first}
+
+${second}`);
     await mount();
     await goto('WEEKLY');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'READ MORE' })).toBeOnTheScreen());
-    expect(screen.getByTestId('weekly-summary-content').props.children).toMatch(/…$/);
-    await user.press(screen.getByRole('button', { name: 'READ MORE' }));
-    expect(screen.getByTestId('weekly-summary-content').props.children).toBe(long);
-    await user.press(screen.getByRole('button', { name: 'SHOW LESS' }));
-    expect(screen.getByRole('button', { name: 'READ MORE' })).toBeOnTheScreen();
+    await waitFor(() => expect(screen.getByTestId('weekly-summary-paragraph-0')).toBeOnTheScreen());
+    expect(screen.getByTestId('weekly-summary-paragraph-0').props.children).toBe(first);
+    expect(screen.getByTestId('weekly-summary-paragraph-1').props.children).toBe(second);
+    expect(screen.queryByTestId('weekly-summary-paragraph-2')).toBeNull();
+    expect(screen.getByTestId('weekly-summary-content')).toHaveTextContent(/END-ONE.*END-TWO/);
+    expect(screen.queryByRole('button', { name: 'READ MORE' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'SHOW LESS' })).toBeNull();
+    expect(screen.queryByText(/…/)).toBeNull();
+    expect(screen.getByTestId('weekly-summary-paragraph-0')).not.toHaveProp('numberOfLines');
+  });
+
+  it('shows one long paragraph in full too', async () => {
+    const long = `${'A long reflective sentence. '.repeat(40)}END`;
+    mockFetchSavedWeeklySummary.mockResolvedValue(long);
+    await mount();
+    await goto('WEEKLY');
+    await waitFor(() => expect(screen.getByTestId('weekly-summary-paragraph-0')).toBeOnTheScreen());
+    expect(screen.getByTestId('weekly-summary-paragraph-0').props.children).toBe(long);
+    expect(screen.queryByTestId('weekly-summary-paragraph-1')).toBeNull();
+  });
+
+  it('shows text that looks like markup as plain text', async () => {
+    mockFetchSavedWeeklySummary.mockResolvedValue('<b>Bold</b> & "quotes"');
+    await mount();
+    await goto('WEEKLY');
+    await waitFor(() => expect(screen.getByTestId('weekly-summary-paragraph-0').props.children).toBe('<b>Bold</b> & "quotes"'));
   });
 
   it('has no READ MORE for a short summary', async () => {

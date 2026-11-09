@@ -4,7 +4,7 @@ import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Responsi
 import {
   radarScaleMax, STAT_COLORS, STATS, RANK_CONFIG, tintSecondaryText, type Stat, type UserProfile,
   fetchWeeklyReview, generateWeeklySummaryNow, fetchWeeklyReviewAllowance, isWeeklySummaryLimitError, formatError,
-  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE,
+  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE, splitReviewParagraphs,
   subscribeMailboxChanges, MAILBOX_MESSAGE,
   fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus,
   subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess,
@@ -22,7 +22,6 @@ import {DebriefConsent} from './DebriefConsent';
 interface Props { darkMode: boolean; }
 
 function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
-  const [expanded, setExpanded] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const generatingNow = useRef(false);
@@ -74,14 +73,11 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
     revision.current++;
     void queryClient.resetQueries({queryKey: ['weeklySummary', userId]});
   }), [queryClient, userId]);
-  const SHORT_LIMIT = 160;
   // While the two boxes are not both on, the card is the one thing to act on. Saved history still shows under it.
   const showCard = !!processing && !(processing.ageConsent && processing.aiConsent);
   const cardOnly = showCard && !processing?.canReadDebrief;
 
-  const text = summary ?? '';
-  const isLong = text.length > SHORT_LIMIT;
-  const displayed = expanded || !isLong ? text : text.slice(0, SHORT_LIMIT).trimEnd() + '…';
+  const paragraphs = splitReviewParagraphs(summary);
 
   const hasReview = typeof summary === 'string';
   const canTap = canGenerate && !generating && !rechecking && !!allowance && allowance.remaining > 0 && !allowanceQuery.isFetching;
@@ -148,17 +144,12 @@ function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
           )}
           {generateError && <p role="alert" style={{ fontFamily: 'Inter', fontSize: 12, color: 'var(--c-danger)', lineHeight: 1.5, margin: '0 0 6px' }}>{generateError}</p>}
           {canGenerate && !hasReview && <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--c-muted-flat)', lineHeight: 1.6, margin: 0 }}>{WEEKLY_EMPTY_MESSAGE}</p>}
-          <p style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--c-muted-flat)', lineHeight: 1.6, margin: 0 }}>
-            {displayed}
-          </p>
-          {isLong && (
-            <button onClick={() => setExpanded(e => !e)} style={{
-              marginTop: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0,
-              fontFamily: 'Rajdhani', fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--c-accent-text)',
-            }}>
-              {expanded ? 'SHOW LESS ↑' : 'READ MORE ↓'}
-            </button>
-          )}
+          {paragraphs.map((paragraph, index) => (
+            <p key={index} data-testid={`weekly-summary-paragraph-${index}`}
+              style={{ fontFamily: 'Inter', fontSize: 13, color: 'var(--c-muted-flat)', lineHeight: 1.6, margin: index === 0 ? 0 : '10px 0 0' }}>
+              {paragraph}
+            </p>
+          ))}
         </>
       )}
     </SignaturePanel>

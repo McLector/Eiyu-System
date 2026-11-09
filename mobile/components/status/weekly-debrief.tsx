@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
 import {
   generateWeeklySummaryNow, fetchWeeklyReviewAllowance, formatError, isWeeklySummaryLimitError, subscribeMailboxChanges, MAILBOX_MESSAGE,
-  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE, type WeeklyReviewAllowance,
+  weeklyAllowanceLine, WEEKLY_LIMIT_MESSAGE, WEEKLY_EMPTY_MESSAGE, splitReviewParagraphs, type WeeklyReviewAllowance,
   fetchProcessingAccess, fetchSavedWeeklySummary, fetchMailboxStatus, subscribeProcessingAccessChanges, PROCESSING_ACCESS_MESSAGE, type ProcessingAccess,
 } from '@eiyu/shared';
 import { MailboxVerification } from './mailbox-verification';
@@ -15,7 +15,6 @@ import { SignaturePanel } from '@/components/ui/signature-panel';
 import { fonts } from '@/constants/eiyu-theme';
 import { useTokens } from '@/contexts/theme-store';
 
-const SHORT_LIMIT = 160;
 
 /**
  * The AI weekly debrief. Opening Status only reads: the saved review and this week's count are requested as soon as Status opens
@@ -32,7 +31,6 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [allowance, setAllowance] = useState<WeeklyReviewAllowance | null>(null);
@@ -118,8 +116,7 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
   // While the two boxes are not both on, the card is the one thing to act on. Saved history still shows under it.
   const showCard = !!processing && !(processing.ageConsent && processing.aiConsent);
   const cardOnly = showCard && !processing?.canReadDebrief;
-  const long = summary !== null && summary.length > SHORT_LIMIT;
-  const shown = summary === null ? '' : expanded || !long ? summary : `${summary.slice(0, SHORT_LIMIT).trimEnd()}…`;
+  const paragraphs = splitReviewParagraphs(summary);
   const mutedBody = [styles.body, { color: t['muted-flat'], fontFamily: fonts.body }];
   const noteStyle = [styles.note, { color: t['dim-flat'], fontFamily: fonts.body }];
 
@@ -162,13 +159,12 @@ function AccountWeeklyDebrief({ userId, timeZone }: { userId: string | undefined
           {summary === null && canGenerate ? (
             <AppText testID="weekly-summary-empty" style={mutedBody}>{WEEKLY_EMPTY_MESSAGE}</AppText>
           ) : (
-            <AppText testID="weekly-summary-content" style={mutedBody}>{shown}</AppText>
+            <View testID="weekly-summary-content" style={styles.paragraphs}>
+              {paragraphs.map((paragraph, index) => (
+                <AppText key={index} testID={`weekly-summary-paragraph-${index}`} style={mutedBody}>{paragraph}</AppText>
+              ))}
+            </View>
           )}
-          {long ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'SHOW LESS' : 'READ MORE'} onPress={() => setExpanded(v => !v)} style={styles.more}>
-              <AppText style={[styles.moreText, { color: t['accent-text'], fontFamily: fonts.display }]}>{expanded ? 'SHOW LESS ↑' : 'READ MORE ↓'}</AppText>
-            </Pressable>
-          ) : null}
         </>
       )}
     </SignaturePanel>
@@ -182,6 +178,5 @@ const styles = StyleSheet.create({
   body: { fontSize: 14, lineHeight: 22 },
   note: { fontSize: 12, lineHeight: 17 },
   errorBlock: { gap: 8 },
-  more: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
-  moreText: { fontSize: 12, letterSpacing: 1 },
+  paragraphs: { gap: 10 },
 });
