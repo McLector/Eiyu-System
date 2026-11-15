@@ -22,6 +22,8 @@ import {
   fetchLongQuests,
   fetchProfile,
   updateProfile,
+  fetchSkills,
+  skillsQueryKey,
   fetchStats,
   fetchTodayHabits,
   formatError,
@@ -50,6 +52,7 @@ import {
   type HabitEditorInput,
   type LongQuest,
   type Quest,
+  type Skill,
   type TrackerAccess,
   type TrackerTargetSnapshot,
   type QuestType,
@@ -82,6 +85,13 @@ interface EiyuStore {
   questsLoading: boolean;
   questsError: string | null;
   retryQuests: () => Promise<void>;
+  /** The signed-in account's skills (one per daily quest at most); empty until the read succeeds. */
+  skills: Skill[];
+  /** The skills read has succeeded. A quest form must not guess at a skill's state before this is true. */
+  skillsReady: boolean;
+  /** Its own error, so a failed skills read never looks like a failed board. */
+  skillsError: string | null;
+  retrySkills: () => Promise<void>;
   /** Backlog quests: ideas with no date, newest first. */
   backlog: Quest[];
   backlogLoading: boolean;
@@ -193,6 +203,18 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
     queryFn: () => fetchLongQuests(userId!),
     enabled: !!userId,
   });
+  const skillsQuery = useQuery({
+    queryKey: skillsQueryKey(userId),
+    queryFn: () => fetchSkills(userId!),
+    enabled: !!userId,
+  });
+  const skills = useMemo(() => skillsQuery.data ?? [], [skillsQuery.data]);
+  const skillsError = skillsQuery.isError && !skillsQuery.isFetching ? formatError(skillsQuery.error) : null;
+  /** Every completion path, undo, quest save and delete can change a skill's XP or existence. */
+  const invalidateSkills = useCallback(() => qc.invalidateQueries({ queryKey: skillsQueryKey(userId) }), [qc, userId]);
+  const retrySkills = useCallback(async () => {
+    await qc.refetchQueries({ queryKey: skillsQueryKey(userId), type: 'active' });
+  }, [qc, userId]);
 
   const quests = useMemo(() => habitsQuery.data ?? [], [habitsQuery.data]);
   const backlog = useMemo(() => backlogQuery.data ?? [], [backlogQuery.data]);
@@ -305,6 +327,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
           qc.invalidateQueries({ queryKey: key }),
           qc.invalidateQueries({ queryKey: ['monthHistory', userId] }),
           qc.invalidateQueries({ queryKey: ['historyRange', userId] }),
+          invalidateSkills(),
         ]);
         setQuestActionError(null);
         return true;
@@ -402,6 +425,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
             qc.invalidateQueries({ queryKey: ['stats', userId] }),
             qc.invalidateQueries({ queryKey: ['monthHistory', userId] }),
             qc.invalidateQueries({ queryKey: ['historyRange', userId] }),
+            invalidateSkills(),
           ]);
           setQuestActionError(null);
         })
@@ -436,6 +460,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
           qc.invalidateQueries({ queryKey: habitsTodayKey(userId) }),
           qc.invalidateQueries({ queryKey: ['monthHistory', userId] }),
           qc.invalidateQueries({ queryKey: ['historyRange', userId] }),
+          invalidateSkills(),
         ]);
         setQuestActionError(null);
       } catch (err) {
@@ -471,7 +496,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
         if (safeTrackerErrorKind(err)) creationIds.current.delete('habit');
         throw afterRefusal(err);
       }
-      await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] }), invalidateSkills()]);
       setQuestActionError(null);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -503,7 +528,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
             qc.setQueriesData<Quest[]>({ queryKey: ['habits'] }, rows => rows?.filter(row => row.id !== id));
             qc.setQueriesData<Quest[]>({ queryKey: ['backlog'] }, rows => rows?.filter(row => row.id !== id));
           }
-          await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] })]);
+          await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] }), invalidateSkills()]);
           setQuestActionError(null);
         } catch (err) {
           const shown = afterRefusal(err);
@@ -749,6 +774,10 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
         habitsQuery.isLoading || profileQuery.isLoading || statsQuery.isLoading || retryingQuests,
       questsError,
       retryQuests,
+      skills,
+      skillsReady: skillsQuery.isSuccess,
+      skillsError,
+      retrySkills,
       backlog,
       backlogLoading: backlogQuery.isLoading,
       moveToOneTime,
@@ -782,6 +811,10 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       retryingQuests,
       questsError,
       retryQuests,
+      skills,
+      skillsQuery.isSuccess,
+      skillsError,
+      retrySkills,
       backlog,
       backlogQuery.isLoading,
       moveToOneTime,

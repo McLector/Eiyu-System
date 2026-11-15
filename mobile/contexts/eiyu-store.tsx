@@ -124,6 +124,7 @@ import { NOTIFICATIONS_NEED_PERMISSION, NOTIFICATIONS_REFUSED } from '@/lib/remi
 import { createFirstPrepare, FirstPrepareContext } from '@/contexts/first-prepare';
 import { fetchProfile, updateProfile } from '@eiyu/shared';
 import { fetchStats } from '@eiyu/shared';
+import { fetchSkills, skillsQueryKey, type Skill } from '@eiyu/shared';
 import { LongQuest, Quest, UserProfile } from '@eiyu/shared';
 
 /** App-wide client - also used by PersistQueryClientProvider in app/_layout.tsx. */
@@ -207,6 +208,13 @@ interface EiyuStore {
   questsHaveCachedData: boolean;
   /** Re-fetch today's quests after a load failure (e.g. a transient network/auth error). */
   retryQuests: () => Promise<void>;
+  /** The signed-in account's skills (one per daily quest at most); empty until the read succeeds. */
+  skills: Skill[];
+  /** A skills read has succeeded (a saved copy of this account's counts). A quest form must not guess before this is true. */
+  skillsReady: boolean;
+  /** Its own error, so a failed skills read never looks like a failed board. */
+  skillsError: string | null;
+  retrySkills: () => Promise<void>;
   /** Writes made but not yet confirmed by the server, oldest first (the offline queue). */
   syncEntries: QueueEntry[];
   /** True only when the device is known to be offline. */
@@ -431,6 +439,18 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
     queryFn: () => trackOfflineFailure(() => fetchLongQuests(userId!)),
     enabled: !!userId,
   });
+  const skillsQuery = useQuery({
+    queryKey: skillsQueryKey(userId),
+    queryFn: () => trackOfflineFailure(() => fetchSkills(userId!)),
+    enabled: !!userId,
+  });
+  const skills = useMemo(() => skillsQuery.data ?? [], [skillsQuery.data]);
+  const skillsError = skillsQuery.isError && !skillsQuery.isFetching ? formatError(skillsQuery.error) : null;
+  /** Every completion path, undo, quest save and delete can change a skill's XP or existence. */
+  const invalidateSkills = useCallback(() => qc.invalidateQueries({ queryKey: skillsQueryKey(userId) }), [qc, userId]);
+  const retrySkills = useCallback(async () => {
+    await qc.refetchQueries({ queryKey: skillsQueryKey(userId), type: 'active' });
+  }, [qc, userId]);
 
   const cachedQuests = useMemo(() => habitsQuery.data ?? [], [habitsQuery.data]);
   const backlog = useMemo(() => backlogQuery.data ?? [], [backlogQuery.data]);
@@ -534,6 +554,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
         qc.invalidateQueries({ queryKey: backlogKey(userId), refetchType: 'active' }, { throwOnError: true }),
         qc.invalidateQueries({ queryKey: ['profile', userId], refetchType: 'active' }, { throwOnError: true }),
         qc.invalidateQueries({ queryKey: ['stats', userId], refetchType: 'active' }, { throwOnError: true }),
+        qc.invalidateQueries({ queryKey: skillsQueryKey(userId), refetchType: 'active' }, { throwOnError: true }),
       ]).catch(() => {});
     });
     return () => {
@@ -805,10 +826,11 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['stats', userId] }),
         qc.invalidateQueries({ queryKey: key }),
+        invalidateSkills(),
       ]);
       setQuestActionError(null);
     },
-    [userId, qc, playSuccessfulCompletionSound]
+    [userId, qc, playSuccessfulCompletionSound, invalidateSkills]
   );
 
   const reportFailedWrite = useCallback(
@@ -998,6 +1020,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       }
       await qc.invalidateQueries({ queryKey: ['habits'] });
       await qc.invalidateQueries({ queryKey: ['backlog'] });
+      await invalidateSkills();
       setQuestActionError(null);
       if (!notificationsEnabled) return;
       const reminderOperationId = ++reminderOperation.current;
@@ -1010,7 +1033,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       void syncAllReminders(true, 'first-time').catch(reminderFailure);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userId, qc, notificationsEnabled, syncAllReminders]
+    [userId, qc, notificationsEnabled, syncAllReminders, invalidateSkills]
   );
 
   const runLifecycle = useCallback(
@@ -1049,7 +1072,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
             rows?.filter(row => row.id !== id)
           );
         }
-        await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] })]);
+        await Promise.all([qc.invalidateQueries({ queryKey: ['habits'] }), qc.invalidateQueries({ queryKey: ['backlog'] }), invalidateSkills()]);
         setQuestActionError(null);
 
         // Database success is authoritative. Notification cleanup/rearming is
@@ -1072,7 +1095,7 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       return request;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [notificationsEnabled, qc, syncAllReminders, formatTrackedQuestActionError]
+    [notificationsEnabled, qc, syncAllReminders, formatTrackedQuestActionError, invalidateSkills]
   );
 
   const archiveQuest = useCallback((id: string) => runLifecycle(id, 'archive'), [runLifecycle]);
@@ -1340,6 +1363,10 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       questsError,
       questsHaveCachedData,
       retryQuests,
+      skills,
+      skillsReady: skillsQuery.isSuccess,
+      skillsError,
+      retrySkills,
       syncEntries,
       syncOffline,
       syncStates,
@@ -1393,6 +1420,10 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
       questsError,
       questsHaveCachedData,
       retryQuests,
+      skills,
+      skillsQuery.isSuccess,
+      skillsError,
+      retrySkills,
       syncEntries,
       syncOffline,
       syncStates,
