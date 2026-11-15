@@ -20,7 +20,7 @@ const quest = (over: Partial<Quest> = {}): Quest => ({
 });
 
 function renderBoard(quests: Quest[], extra: Record<string, unknown> = {}) {
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] },
     questsLoading: false, questsError: null, retryQuests: vi.fn(), toggleQuest: vi.fn(),
     adjustProgress: vi.fn(), completeRecovery: vi.fn(), archiveQuest: vi.fn(), deleteQuest: vi.fn(), ...extra,
@@ -79,7 +79,7 @@ describe('Board card actions', () => {
   it('opens the read-only details from the card, and Edit Quest from the menu opens the editor', async () => {
     const user = userEvent.setup();
     const onEditQuest = vi.fn();
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [quest()], longQuests: [] },
       questsLoading: false, questsError: null, retryQuests: vi.fn(), toggleQuest: vi.fn(), adjustProgress: vi.fn(),
       completeRecovery: vi.fn(), archiveQuest: vi.fn(), deleteQuest: vi.fn(),

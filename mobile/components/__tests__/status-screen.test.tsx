@@ -25,7 +25,8 @@ jest.mock('@eiyu/shared', () => ({
   subscribeMailboxChanges: (listener: () => void) => { mockOnMailboxChanged = listener; return () => { mockOnMailboxChanged = null; }; },
 }));
 
-let mockStoreValue: { user: UserProfile };
+jest.mock('expo-router', () => ({ router: { setParams: jest.fn() }, useLocalSearchParams: () => ({}) }));
+let mockStoreValue: { user: UserProfile; skills: never[]; skillsReady: boolean; skillsError: null; retrySkills: () => void };
 jest.mock('@/contexts/eiyu-store', () => ({ useEiyu: () => mockStoreValue }));
 jest.mock('@/contexts/auth-store', () => ({ useAuth: () => ({ session: { user: { id: 'user-1' } } }) }));
 jest.mock('@/components/status/habit-heatmap', () => ({
@@ -50,6 +51,7 @@ function mount(statOverrides: Partial<UserProfile['stats']> = {}) {
       ...initialUser, name: 'Yuki Tanaka', userClass: 'Ranger', rank: 'C', timeZone: 'UTC', quests: [], longQuests: [],
       stats: { ...initialUser.stats, STR: { level: 3, xp: 40, xpMax: 100 }, ...statOverrides } as UserProfile['stats'],
     },
+    skills: [], skillsReady: true, skillsError: null, retrySkills: () => {},
   };
   return renderWithTheme(<StatusScreen />);
 }

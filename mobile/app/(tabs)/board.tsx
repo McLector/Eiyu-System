@@ -80,6 +80,8 @@ export default function BoardScreen() {
     moveToOneTime,
     moveToBacklog,
     reorderQuests,
+    skills,
+    skillsReady,
   } = useEiyu();
 
   const [activeLane, setActiveLane] = useState<LaneId>('daily');
@@ -285,7 +287,17 @@ export default function BoardScreen() {
           </View>
         ) : null}
 
-        <ProfileStrip name={user.name} userClass={user.userClass} rank={user.rank} stats={user.stats} completed={completed} total={total} />
+        <ProfileStrip
+          name={user.name}
+          userClass={user.userClass}
+          rank={user.rank}
+          stats={user.stats}
+          completed={completed}
+          total={total}
+          skills={skills}
+          skillsReady={skillsReady}
+          onViewSkills={() => router.navigate({ pathname: '/(tabs)/status', params: { view: 'skills' } })}
+        />
 
         {recoveryRequired.length > 0 ? (
           <Pressable

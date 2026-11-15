@@ -19,7 +19,7 @@ const quest = (id: string, name: string): Quest => ({
 beforeEach(() => {
   vi.useFakeTimers();
   store.toggleQuest.mockReset().mockResolvedValue(true);
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [quest('a', 'Walk'), quest('b', 'Read')], longQuests: [] },
     questsLoading: false, questsError: null, retryQuests: vi.fn(),
     toggleQuest: store.toggleQuest, adjustProgress: vi.fn(), completeRecovery: vi.fn(),

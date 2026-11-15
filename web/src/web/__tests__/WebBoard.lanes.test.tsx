@@ -26,7 +26,7 @@ const idea = (over: Partial<Quest> = {}): Quest => ({ ...base, id: 'b1', name: '
 const actions = () => ({ moveToOneTime: vi.fn().mockResolvedValue(undefined), moveToBacklog: vi.fn().mockResolvedValue(undefined) });
 function renderBoard(quests: Quest[], backlog: Quest[], extra: Record<string, unknown> = {}) {
   const move = actions();
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] }, backlog,
     questsLoading: false, questsError: null, retryQuests: vi.fn(), toggleQuest: vi.fn(), adjustProgress: vi.fn(),
     completeRecovery: vi.fn(), archiveQuest: vi.fn(), restoreQuest: vi.fn(), deleteQuest: vi.fn(), ...move, ...extra,

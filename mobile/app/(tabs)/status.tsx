@@ -1,3 +1,4 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
@@ -5,6 +6,7 @@ import PagerView from 'react-native-pager-view';
 
 import HabitHeatmap from '@/components/status/habit-heatmap';
 import { HeroPanel } from '@/components/status/hero-panel';
+import { SkillsList } from '@/components/status/skills-list';
 import { StatBars } from '@/components/status/stat-bars';
 import { WeeklyDebrief } from '@/components/status/weekly-debrief';
 import { WeeklyPanel } from '@/components/status/weekly-panel';
@@ -14,27 +16,36 @@ import { useAuth } from '@/contexts/auth-store';
 import { useEiyu } from '@/contexts/eiyu-store';
 import { useTokens } from '@/contexts/theme-store';
 
-type View3 = 'hero' | 'stats' | 'weekly';
-const VIEWS: { value: View3; label: string }[] = [
+type StatusView = 'hero' | 'stats' | 'weekly' | 'skills';
+const VIEWS: { value: StatusView; label: string }[] = [
   { value: 'hero', label: 'HERO' },
   { value: 'stats', label: 'STATS' },
   { value: 'weekly', label: 'WEEKLY' },
+  { value: 'skills', label: 'SKILLS' },
 ];
 
 export default function StatusScreen() {
   const t = useTokens();
-  const { user } = useEiyu();
+  const { user, skills, skillsReady, skillsError, retrySkills } = useEiyu();
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [view, setView] = useState<View3>('stats');
+  const [view, setView] = useState<StatusView>('stats');
   const pagerRef = useRef<PagerView>(null);
+  // The Board's View all arrives as ?view=skills. A tab screen stays mounted, so an initial value would never react to a
+  // later request: read it every time, then clear it so the same request can be made again.
+  const { view: requested } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (requested !== 'skills') return;
+    setView('skills');
+    router.setParams({ view: undefined });
+  }, [requested]);
 
   // The segmented control and a swipe both end up here: keep the pager on the chosen view.
   useEffect(() => {
     pagerRef.current?.setPage?.(VIEWS.findIndex(item => item.value === view));
   }, [view]);
 
-  const page = (value: View3, children: React.ReactNode) => {
+  const page = (value: StatusView, children: React.ReactNode) => {
     const active = view === value;
     return (
       <View
@@ -78,6 +89,7 @@ export default function StatusScreen() {
             <WeeklyDebrief userId={userId} timeZone={user.timeZone} />
           </>
         ))}
+        {page('skills', <SkillsList skills={skills} ready={skillsReady} error={skillsError} onRetry={() => void retrySkills()} />)}
       </PagerView>
     </View>
   );

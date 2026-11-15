@@ -25,7 +25,7 @@ const idea = (id: string, position?: number, over: Partial<Quest> = {}): Quest =
 
 function renderBoard(quests: Quest[], backlog: Quest[] = []) {
   const reorderQuests = vi.fn().mockResolvedValue(undefined);
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] }, backlog,
     questsLoading: false, questsError: null, retryQuests: vi.fn(), toggleQuest: vi.fn(), adjustProgress: vi.fn(),
     completeRecovery: vi.fn(), archiveQuest: vi.fn(), restoreQuest: vi.fn(), deleteQuest: vi.fn(),

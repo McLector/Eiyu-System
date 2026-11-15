@@ -12,6 +12,7 @@ export default function BoardPage() {
     <WebBoard
       onNewQuest={type => navigate(`/quest-editor?type=${type}`)}
       onEditQuest={id => navigate(`/quest-editor/${id}`)}
+      onViewSkills={() => navigate('/status?view=skills')}
       darkMode={darkMode}
       storageScope={`board:${user?.id ?? 'guest'}`}
     />
