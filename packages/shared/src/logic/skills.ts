@@ -1,3 +1,4 @@
+import type { Skill } from '../data/skills';
 import { EASY_XP, FULL_XP, levelProgress } from './eiyu-logic';
 
 /**
@@ -71,4 +72,110 @@ export function validSkillName(name: unknown): string | null {
   const trimmed = name.trim();
   if (trimmed.length < 1 || trimmed.length > SKILL_NAME_MAX_LENGTH) return null;
   return trimmed;
+}
+
+/** The Board card shows at most this many skills, then a View all link. */
+export const SKILL_BOARD_LIMIT = 3;
+
+export interface SkillRow {
+  id: string;
+  habitId: string;
+  name: string;
+  paused: boolean;
+  level: number;
+  tier: SkillTier;
+  /** "Novice 7": the tier and the level inside it. */
+  tierLabel: string;
+  /** "140/250" while levelling, "MAX · 60,000" at the top (the total keeps counting there). */
+  xpLabel: string;
+  fraction: number;
+  isMax: boolean;
+}
+
+/** Everything a skills list needs to draw one skill, worked out in one place for web and mobile. */
+export function skillRow(skill: Skill): SkillRow {
+  const progress = skillProgress(skill.xp);
+  const total = Number.isFinite(skill.xp) ? Math.max(0, Math.floor(skill.xp)) : 0;
+  return {
+    id: skill.id,
+    habitId: skill.habitId,
+    name: skill.name,
+    paused: !skill.tracking,
+    level: progress.level,
+    tier: progress.tier,
+    tierLabel: `${progress.tier} ${progress.levelInTier}`,
+    xpLabel: progress.isMax ? `MAX · ${total.toLocaleString('en-US')}` : `${progress.xpIntoLevel}/${progress.xpForNextLevel}`,
+    fraction: progress.fraction,
+    isMax: progress.isMax,
+  };
+}
+
+/**
+ * What the Board card shows: the tracked skills with the most XP (ties keep their order). A paused skill is left out here
+ * but counted in `total`, so "View all" can say how many there are.
+ */
+export function boardSkills(skills: readonly Skill[], limit: number = SKILL_BOARD_LIMIT): { shown: Skill[]; total: number; activeCount: number } {
+  const active = skills.filter(skill => skill.tracking);
+  const shown = active
+    .map((skill, index) => ({ skill, index }))
+    .sort((a, b) => b.skill.xp - a.skill.xp || a.index - b.index)
+    .slice(0, Math.max(0, limit))
+    .map(entry => entry.skill);
+  return { shown, total: skills.length, activeCount: active.length };
+}
+
+/**
+ * Every skill for the Status list: tracked ones first by XP, highest first, then paused ones by XP. Equal XP keeps the
+ * given order, and the input is not changed.
+ */
+export function skillsForList(skills: readonly Skill[]): Skill[] {
+  return skills
+    .map((skill, index) => ({ skill, index }))
+    .sort((a, b) => Number(!a.skill.tracking) - Number(!b.skill.tracking) || b.skill.xp - a.skill.xp || a.index - b.index)
+    .map(entry => entry.skill);
+}
+
+export function skillSummary(skills: readonly Skill[]): { total: number; paused: number; line: string } {
+  const total = skills.length;
+  const paused = skills.filter(skill => !skill.tracking).length;
+  const line = total === 0 ? 'No skills yet' : `${total} ${total === 1 ? 'skill' : 'skills'}${paused > 0 ? ` · ${paused} paused` : ''}`;
+  return { total, paused, line };
+}
+
+export function skillForHabit(skills: readonly Skill[], habitId: string | undefined | null): Skill | undefined {
+  return habitId ? skills.find(skill => skill.habitId === habitId) : undefined;
+}
+
+/** A blank name is fine (it defaults to the quest name); only a name too long for the server is a problem. */
+export function skillNameProblem(input: string): string | null {
+  return input.trim().length > SKILL_NAME_MAX_LENGTH ? `Skill name must be ${SKILL_NAME_MAX_LENGTH} characters or fewer.` : null;
+}
+
+export interface SkillChoiceInput {
+  /** Only a daily quest can be a skill. */
+  isDaily: boolean;
+  editing: boolean;
+  /** The skills read has succeeded. While it has not, an edit cannot know whether the quest already has a skill. */
+  skillsReady: boolean;
+  existing: Skill | undefined;
+  on: boolean;
+  nameInput: string;
+}
+
+/**
+ * The skill fields to add to the quest save. Absent means "leave the skill as it is" (the server's rule), so the form
+ * only speaks when something about the skill changed, and never while it cannot see the skill: a form that opened before
+ * the skills loaded must not pause a real skill by sending "off".
+ */
+export function skillSaveFields(input: SkillChoiceInput): { trackAsSkill?: boolean; skillName?: string } {
+  if (!input.isDaily) return {};
+  const typed = input.nameInput.trim();
+  const name = typed !== '' && typed.length <= SKILL_NAME_MAX_LENGTH ? typed : undefined;
+  if (input.editing && !input.skillsReady) return {};
+  const existing = input.existing;
+  if (!existing) return input.on ? { trackAsSkill: true, ...(name ? { skillName: name } : {}) } : {};
+  if (!input.on) return existing.tracking ? { trackAsSkill: false } : {};
+  const renamed = name !== undefined && name !== existing.name;
+  if (existing.tracking && !renamed) return {};
+  return { trackAsSkill: true, ...(renamed ? { skillName: name } : {}) };
 }
