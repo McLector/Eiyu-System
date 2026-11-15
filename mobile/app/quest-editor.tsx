@@ -7,7 +7,7 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyb
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   accountDateKey, DEFAULT_HABIT_DAYS, formatError, normalizeNameBoundaries, QUEST_GENRES, STATS,
-  validateQuestName,
+  skillForHabit, skillNameProblem, skillSaveFields, validateQuestName,
   type Difficulty, type HabitEditorInput, type HabitInput, type Quest, type QuestGenre, type QuestType, type Stat,
 } from '@eiyu/shared';
 
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { DiscardChangesModal } from '@/components/ui/discard-changes-modal';
 import { Field } from '@/components/ui/field';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { fonts } from '@/constants/eiyu-theme';
 import { useEiyu } from '@/contexts/eiyu-store';
 import { useTokens } from '@/contexts/theme-store';
@@ -100,7 +101,7 @@ export default function QuestEditorScreen() {
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { user, saveHabit, archiveQuest, restoreQuest, deleteQuest, backlog = [] } = useEiyu();
+  const { user, saveHabit, archiveQuest, restoreQuest, deleteQuest, backlog = [], skills, skillsReady, skillsError, retrySkills } = useEiyu();
   const { id, type: typeParam, returnLane } = useLocalSearchParams<{ id?: string; type?: string; returnLane?: string }>();
   const liveQuest = id ? [...user.quests, ...backlog].find(q => q.id === id) ?? null : null;
   // A quest that leaves live data mid-delete keeps the editor in edit mode instead of flipping to "new".
@@ -134,6 +135,10 @@ export default function QuestEditorScreen() {
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [discardPrompt, setDiscardPrompt] = useState(false);
+  const existingSkill = skillForHabit(skills, quest?.id);
+  const [skillOn, setSkillOn] = useState(existingSkill?.tracking ?? false);
+  const [skillName, setSkillName] = useState(existingSkill?.name ?? '');
+  const skillTouched = useRef(false);
   const lifecycleInFlight = useRef(false);
   const pendingRef = useRef(false);
   const committed = useRef(false);
@@ -143,7 +148,16 @@ export default function QuestEditorScreen() {
   const isOneTime = type === 'one_time';
   const noTimeShown = noTime || noDate;
 
-  const snapshot = () => JSON.stringify({ name, note, easyVersion, time, noTime, noDate, scheduledDate, targetCount, days, stat, difficulty, type, genre });
+  // The form can open before the skills are read (or from a saved copy). Until the person touches the switch, it follows what the server says.
+  useEffect(() => {
+    if (skillTouched.current || !skillsReady) return;
+    setSkillOn(existingSkill?.tracking ?? false);
+    setSkillName(existingSkill?.name ?? '');
+  }, [skillsReady, existingSkill?.tracking, existingSkill?.name]);
+  // Only a change from what the skill already is counts as an edit, so the late sync above never makes the form look dirty.
+  const skillChanged = skillOn !== (existingSkill?.tracking ?? false) || (skillOn && skillName.trim() !== (existingSkill?.name ?? ''));
+
+  const snapshot = () => JSON.stringify({ name, note, easyVersion, time, noTime, noDate, scheduledDate, targetCount, days, stat, difficulty, type, genre, skillChanged });
   const [initialSnapshot] = useState(snapshot);
   const dirty = snapshot() !== initialSnapshot;
 
@@ -171,7 +185,10 @@ export default function QuestEditorScreen() {
   const nameError = nameTouched ? nameProblem : null;
   const targetCountError = targetCount && Number(targetCount) < 2 ? 'Target count must be at least 2.' : null;
   const penaltyMissing = isHabit && !targetCount && !easyVersion.trim();
-  const valid = !nameProblem && !targetCountError && !penaltyMissing;
+  // A name typed earlier and then switched away from is not sent, so it must not block the save either.
+  const skillNameError = isHabit && skillOn ? skillNameProblem(skillName) : null;
+  const skillsLoading = isEditing && !skillsReady;
+  const valid = !nameProblem && !targetCountError && !penaltyMissing && !skillNameError;
 
   const finish = () => {
     committed.current = true;
@@ -195,6 +212,7 @@ export default function QuestEditorScreen() {
       targetCount: isHabit && targetCount ? Number(targetCount) : null,
       genre: isHabit ? null : genre,
       timeSet: timeSetValue,
+      ...skillSaveFields({ isDaily: isHabit, editing: isEditing, skillsReady, existing: existingSkill, on: skillOn, nameInput: skillName }),
     };
     const editor: HabitEditorInput = { mode: 'custom', values: input };
     setSubmitting(true);
@@ -411,6 +429,41 @@ export default function QuestEditorScreen() {
               {DIFFICULTIES.map(d => <Chip key={d} label={d} selected={difficulty === d} onPress={() => setDifficulty(d)} />)}
             </View>
           </View>
+
+          {isHabit ? (
+            <View testID="quest-skill-block" style={[styles.skillBlock, { borderTopColor: t['divider-flat'] }]}>
+              <SwitchRow
+                testID="quest-skill-switch"
+                label="Track as skill"
+                sub={existingSkill?.tracking
+                  ? 'Earns XP on every completion, same as the attribute. Switch off to pause: it keeps its level.'
+                  : 'Earns XP on every completion, same as the attribute.'}
+                value={skillOn}
+                disabled={skillsLoading}
+                onChange={next => { skillTouched.current = true; setSkillOn(next); }}
+              />
+              {skillsLoading && !skillsError ? (
+                <AppText style={[styles.note, { color: t['dim-flat'], fontFamily: fonts.body }]}>Skills are still loading.</AppText>
+              ) : null}
+              {skillsLoading && skillsError ? (
+                <View style={styles.skillRetryRow}>
+                  <AppText style={[styles.note, { color: t['dim-flat'], fontFamily: fonts.body }]}>Could not load skills.</AppText>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Retry loading skills" onPress={() => void retrySkills()} style={styles.skillRetry}>
+                    <AppText style={[styles.note, { color: t['accent-text'], fontFamily: fonts.body, textDecorationLine: 'underline' }]}>Retry</AppText>
+                  </Pressable>
+                </View>
+              ) : null}
+              {skillOn ? (
+                <Field
+                  label="Skill name"
+                  value={skillName}
+                  onChangeText={value => { skillTouched.current = true; setSkillName(value); }}
+                  placeholder={name.trim() || 'Defaults to the quest name'}
+                  error={skillNameError ?? undefined}
+                />
+              ) : null}
+            </View>
+          ) : null}
         </KeyboardAwareScrollView>
       </View>
 
@@ -487,6 +540,9 @@ const styles = StyleSheet.create({
   trigger: { minHeight: 48, borderWidth: 1, borderRadius: 4, paddingHorizontal: 12, justifyContent: 'center' },
   disabled: { opacity: 0.5 },
   lockedDate: { fontSize: 15, minHeight: 32 },
+  skillBlock: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 8 },
+  skillRetryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  skillRetry: { minHeight: 48, minWidth: 48, justifyContent: 'center' },
   footer: { flexShrink: 0, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: 8 },
   secondaryAction: { flexGrow: 1, flexBasis: '40%' },

@@ -740,6 +740,14 @@ body {
 .phase4-dialog-actions button { padding: 8px 18px; font: 700 12px Rajdhani, sans-serif; letter-spacing: .08em; }
 .phase4-error { margin: 8px 0 0; color: var(--c-danger); font: 12px/1.4 Inter, sans-serif; }
 .field-hint { margin: 6px 0 0; color: var(--c-dim-flat); font: 12px/1.4 Inter, sans-serif; }
+/* "Track as skill" on the quest form: a titled row with the switch on the right, the name field beneath while it is on. */
+.skill-field { border-top: 1px solid var(--c-divider-flat); padding-top: 12px; }
+.skill-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.skill-row-text { min-width: 0; }
+.skill-row-title { color: var(--c-text); font: 600 14px/1.3 Inter, sans-serif; }
+.skill-row .field-hint { margin-top: 2px; }
+.skill-name { margin-top: 10px; }
+.skill-retry { background: none; border: 0; padding: 0; color: var(--c-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
 
 @media (max-width: 1023px) {
   .phase4-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand account" "nav nav"; gap: 4px 10px; min-height: 68px; padding-inline: 12px; }
@@ -867,6 +875,25 @@ body {
   color: var(--c-danger);
   font: 13px/1.5 Inter, sans-serif;
 }
+
+/* Skills tab: a summary line, then one dense row per skill (name, tag, level; tier, bar, XP). */
+.status-skills-summary { margin-bottom: 8px; color: var(--c-dim-flat); font: 600 11px Rajdhani, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.status-skills-note { margin: 0; padding: 12px 0; color: var(--c-dim-flat); font: 13px Inter, sans-serif; }
+.status-skills-empty { padding: 24px 0; text-align: center; }
+.status-skills-empty strong { display: block; margin-bottom: 6px; color: var(--c-dim-flat); font: 700 16px Rajdhani, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.status-skills-empty p { margin: 0 auto; max-width: 36ch; color: var(--c-dim-flat); font: 13px/1.5 Inter, sans-serif; }
+.status-skill-list { margin: 0; padding: 0; list-style: none; }
+.status-skill { padding: 10px 0; border-bottom: 1px solid var(--c-divider-flat); min-width: 0; }
+.status-skill.is-paused { opacity: .6; }
+.status-skill-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.status-skill-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); font: 600 14px Inter, sans-serif; }
+.status-skill-tag { flex: 0 0 auto; padding: 1px 6px; border: 1px solid var(--c-divider-flat); border-radius: 3px; color: var(--c-muted-flat); font: 600 10px Rajdhani, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.status-skill-head strong { flex: 0 0 auto; color: var(--c-accent-text); font: 600 14px 'JetBrains Mono', monospace; }
+.status-skill-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; color: var(--c-muted-flat); font: 12px Inter, sans-serif; }
+.status-skill-meta > span { flex: 0 0 auto; }
+.status-skill-meta small { flex: 0 0 auto; font: 11px 'JetBrains Mono', monospace; color: var(--c-dim-flat); }
+.status-skill-bar { flex: 1; min-width: 0; height: 4px; border-radius: 2px; background: var(--c-track); overflow: hidden; }
+.status-skill-bar > div { height: 100%; width: 100%; transform-origin: left; background: var(--c-accent); }
 
 .status-query-error .btn-secondary {
   flex: 0 0 auto;
@@ -1049,6 +1076,14 @@ select.field option {
 .web-board-stat-heading strong { font: 600 14px 'JetBrains Mono', monospace; }
 .web-board-stat-heading small { font: 11px Inter, sans-serif; }
 .web-board-stat-divider { position: absolute; right: 0; bottom: 1px; left: 0; height: 1px; background: var(--c-divider-flat); }
+.web-board-skills { padding: 4px 0; min-width: 0; }
+.board-profile-column .web-board-skills { margin-top: 14px; }
+.web-board-skill-list { margin: 0; padding: 0; list-style: none; }
+.web-board-skill { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; }
+.web-board-skill-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); font: 600 13px Inter, sans-serif; }
+.web-board-skill strong { flex: 0 0 auto; color: var(--c-accent-text); font: 600 13px 'JetBrains Mono', monospace; }
+.web-board-skills-empty { margin: 0; color: var(--c-dim-flat); font: 12px/1.4 Inter, sans-serif; }
+.web-board-skills-all { margin-top: 4px; padding: 4px 0; background: none; border: 0; color: var(--c-accent-text); font: 600 12px Rajdhani, sans-serif; letter-spacing: .08em; cursor: pointer; }
 .web-board-today { display: flex; flex-direction: column; justify-content: center; border-left: 1px solid var(--c-divider-flat); padding-left: 20px; }
 .web-board-today strong { color: var(--c-text); font: 700 28px Rajdhani, sans-serif; }
 .web-board-today strong span { color: var(--c-dim-flat); font-size: 15px; font-weight: 500; }
