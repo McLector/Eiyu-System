@@ -49,7 +49,7 @@ describe('WebBoard recovery state', () => {
       quests: [quest],
       longQuests: [],
     };
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user,
       questsLoading: false,
       questsError: null,
@@ -93,7 +93,7 @@ describe('WebBoard recovery state', () => {
         easyVersion: null, dailyEligible: false,
       },
     ];
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] },
       questsLoading: false,
       questsError: null,
@@ -128,7 +128,7 @@ describe('WebBoard recovery state', () => {
   });
 
   it('distinguishes loading, offline error, and empty catalog states', async () => {
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [], longQuests: [] },
       questsLoading: true,
       questsError: null,
@@ -141,7 +141,7 @@ describe('WebBoard recovery state', () => {
     expect(screen.getByText('Reading the board…')).toBeInTheDocument();
 
     const retryQuests = vi.fn();
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [], longQuests: [] },
       questsLoading: false,
       questsError: 'You are offline',
@@ -155,7 +155,7 @@ describe('WebBoard recovery state', () => {
     await userEvent.click(screen.getByRole('button', { name: 'RETRY' }));
     expect(retryQuests).toHaveBeenCalledOnce();
 
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [], longQuests: [] },
       questsLoading: false,
       questsError: null,
@@ -186,7 +186,7 @@ describe('WebBoard recovery state', () => {
       { ...habit, id: 'archived', name: 'Archived habit', archived: true, dailyEligible: false },
       { ...habit, id: 'archived-one-time', name: 'Archived one-time', archived: true, questType: 'one_time', easyVersion: null, days: [], dailyEligible: false },
     ];
-    store.useEiyu.mockReturnValue({
+    store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
       user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] },
       questsLoading: false,
       questsError: null,

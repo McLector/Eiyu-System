@@ -20,7 +20,7 @@ const archived: Quest = {
 
 beforeEach(() => {
   store.deleteQuest.mockReset().mockResolvedValue(undefined);
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [archived], longQuests: [] },
     questsLoading: false, questsError: null, retryQuests: vi.fn(),
     toggleQuest: vi.fn(), adjustProgress: vi.fn(), completeRecovery: vi.fn(),
@@ -90,7 +90,7 @@ it('keeps a failed delete visible and permits one deliberate retry', async () =>
 it('shows earned XP only after the completion boundary succeeds', async () => {
   const active = { ...archived, id: 'active', name: 'Today quest', archived: false, dailyEligible: true };
   const toggleQuest = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [active], longQuests: [] },
     questsLoading: false, questsError: null, retryQuests: vi.fn(),
     toggleQuest, adjustProgress: vi.fn(), completeRecovery: vi.fn(),
@@ -108,7 +108,7 @@ it('shows pending lifecycle state and sends one restore request from Archived', 
   const user = userEvent.setup();
   let release!: () => void;
   const restoreQuest = vi.fn().mockImplementation(() => new Promise<void>(resolve => { release = resolve; }));
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', rank: 'E', quests: [archived], longQuests: [] },
     questsLoading: false, questsError: null, retryQuests: vi.fn(),
     toggleQuest: vi.fn(), adjustProgress: vi.fn(), completeRecovery: vi.fn(),

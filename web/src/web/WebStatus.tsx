@@ -16,10 +16,19 @@ import { useSession } from '../store/session-context';
 import SignaturePanel from '../SignaturePanel';
 import WebHeatmap from './WebHeatmap';
 import WeeklyReviewMatrix from './WeeklyReviewMatrix';
+import SkillsPanel from './SkillsPanel';
 import MailboxVerification from './MailboxVerification';
 import {DebriefConsent} from './DebriefConsent';
 
-interface Props { darkMode: boolean; }
+export type StatusTab = 'hero' | 'stats' | 'weekly' | 'skills';
+const STATUS_TABS: StatusTab[] = ['hero', 'stats', 'weekly', 'skills'];
+const TAB_LABELS: Record<StatusTab, string> = { hero: 'HERO', stats: 'STATS', weekly: 'WEEKLY REVIEW', skills: 'SKILLS' };
+
+interface Props {
+  darkMode: boolean;
+  /** Which tab opens first; the Board's View all asks for 'skills'. */
+  initialTab?: StatusTab;
+}
 
 function AiSummary({ userId, timeZone }: { userId: string; timeZone: string }) {
   const [generating, setGenerating] = useState(false);
@@ -174,11 +183,11 @@ function StatBar({ stat, user, isFirst, darkMode }: { stat: Stat; user: UserProf
   );
 }
 
-export default function WebStatus({ darkMode }: Props) {
-  const { user } = useEiyu();
+export default function WebStatus({ darkMode, initialTab }: Props) {
+  const { user, skills, skillsReady, skillsError, retrySkills } = useEiyu();
   const { user: authUser } = useSession();
   const userId = authUser?.id;
-  const [tab, setTab] = useState<'hero' | 'stats' | 'weekly'>('stats');
+  const [tab, setTab] = useState<StatusTab>(initialTab ?? 'stats');
   const rankCfg = RANK_CONFIG[user.rank];
 
   const weeklyReviewQuery = useQuery({
@@ -204,7 +213,7 @@ export default function WebStatus({ darkMode }: Props) {
     <div className="status-layout">
         {/* Tab toggle — crisp bordered segmented control */}
         <div className="status-tabs" role="tablist" aria-label="Status views">
-          {(['hero', 'stats', 'weekly'] as const).map(t => (
+          {STATUS_TABS.map(t => (
             <button key={t} className={t === 'hero' ? 'status-hero-tab' : undefined} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} style={{
               flex: 1, padding: '9px 16px',
               borderRadius: 4,
@@ -214,7 +223,7 @@ export default function WebStatus({ darkMode }: Props) {
               color: tab === t ? 'var(--c-accent-text)' : 'var(--c-muted-flat)',
               letterSpacing: '0.1em', cursor: 'pointer', transition: 'background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease',
             }}>
-              {t === 'hero' ? 'HERO' : t === 'stats' ? 'STATS' : 'WEEKLY REVIEW'}
+              {TAB_LABELS[t]}
             </button>
           ))}
         </div>
@@ -290,6 +299,8 @@ export default function WebStatus({ darkMode }: Props) {
             {userId && <AiSummary userId={userId} timeZone={user.timeZone} />}
           </>
         )}
+
+        {tab === 'skills' && <SkillsPanel skills={skills} ready={skillsReady} error={skillsError} onRetry={() => void retrySkills()} />}
       </div>
     </div>
   );

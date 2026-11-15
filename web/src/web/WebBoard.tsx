@@ -12,6 +12,9 @@ import {
   formatDisplayDate,
   tintSecondaryText,
   boardSummaryLine,
+  boardSkills,
+  skillRow,
+  SKILL_BOARD_LIMIT,
   recoveryDeadlineLabel,
   formatError,
   hasManualOrder,
@@ -35,6 +38,8 @@ import { hasQuestDrag, readQuestDrag } from './lane-drag';
 interface Props {
   onNewQuest: (type: 'habit' | 'one_time' | 'backlog') => void;
   onEditQuest: (id: string) => void;
+  /** Opens the Skills view in Status, from the Board card's View all. */
+  onViewSkills?: () => void;
   darkMode: boolean;
   storageScope?: string;
 }
@@ -143,7 +148,7 @@ function BoardLane({
   );
 }
 
-export default function WebBoard({ onNewQuest, onEditQuest, darkMode, storageScope = 'board' }: Props) {
+export default function WebBoard({ onNewQuest, onEditQuest, onViewSkills, darkMode, storageScope = 'board' }: Props) {
   const {
     user,
     backlog = [],
@@ -160,7 +165,10 @@ export default function WebBoard({ onNewQuest, onEditQuest, darkMode, storageSco
     moveToOneTime,
     moveToBacklog,
     reorderQuests,
+    skills,
+    skillsReady,
   } = useEiyu();
+  const skillsOnBoard = boardSkills(skills, SKILL_BOARD_LIMIT);
   const rankCfg = RANK_CONFIG[user.rank];
   const today = accountDateKey(new Date(), user.timeZone);
   const { dailyQuests, recoveryRequired, oneTimeQuests, allHabits } = partitionBoardQuests(user.quests, today);
@@ -332,6 +340,32 @@ export default function WebBoard({ onNewQuest, onEditQuest, darkMode, storageSco
             );
           })}
         </div>
+        {/* Nothing until the skills have loaded: an account that has skills must never flash the "none yet" line. */}
+        {skillsReady && (
+          <section className="web-board-skills" aria-label="Skills">
+            <div className="web-board-eyebrow">SKILLS</div>
+            {skills.length === 0 ? (
+              <p className="web-board-skills-empty">None yet. Switch on Track as skill when you edit a daily quest.</p>
+            ) : (
+              <>
+                {skillsOnBoard.shown.length > 0 && (
+                  <ul className="web-board-skill-list">
+                    {skillsOnBoard.shown.map(skill => {
+                      const row = skillRow(skill);
+                      return (
+                        <li className="web-board-skill" key={skill.id}>
+                          <span className="web-board-skill-name" title={row.name}>{row.name}</span>
+                          <strong>Lv.{row.level}</strong>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <button type="button" className="web-board-skills-all" onClick={() => onViewSkills?.()}>View all {skillsOnBoard.total}</button>
+              </>
+            )}
+          </section>
+        )}
         <div className="web-board-today">
           <div className="web-board-eyebrow">TODAY · {formatDisplayDate(new Date(), user.timeZone)}</div>
           <strong>{completedToday} <span>/ {totalToday} quests</span></strong>
