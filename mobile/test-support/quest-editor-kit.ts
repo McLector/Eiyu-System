@@ -1,4 +1,4 @@
-import { initialUser, type Quest, type TrackerAccess, type UserProfile } from '@eiyu/shared';
+import { initialUser, type Quest, type Skill, type TrackerAccess, type UserProfile } from '@eiyu/shared';
 
 import { trackerAccess } from './tracker-fixtures';
 
@@ -25,12 +25,21 @@ export const habitQuest: Quest = {
 };
 
 /** What `useEiyu()` returns to the editor: the account, the loaded tracker capability and the quest writes. */
-export function makeEditorStore(quests: Quest[] = [], tracker: TrackerAccess | null = trackerAccess(), backlog: Quest[] = []) {
+export function makeEditorStore(
+  quests: Quest[] = [],
+  tracker: TrackerAccess | null = trackerAccess(),
+  backlog: Quest[] = [],
+  skillState: { skills?: Skill[]; skillsReady?: boolean; skillsError?: string | null } = {},
+) {
   const user: UserProfile = { ...initialUser, timeZone: 'UTC', rank: 'E', quests, longQuests: [] };
   return {
     user,
     backlog,
     tracker,
+    skills: skillState.skills ?? [],
+    skillsReady: skillState.skillsReady ?? true,
+    skillsError: skillState.skillsError ?? null,
+    retrySkills: jest.fn().mockResolvedValue(undefined),
     saveHabit: jest.fn().mockResolvedValue(undefined),
     archiveQuest: jest.fn().mockResolvedValue(undefined),
     restoreQuest: jest.fn().mockResolvedValue(undefined),

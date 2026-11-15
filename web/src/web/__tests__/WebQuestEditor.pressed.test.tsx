@@ -17,7 +17,7 @@ const habit: Quest = {
 };
 
 beforeEach(() => {
-  store.useEiyu.mockReturnValue({ tracker: trackerAccess(),
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(), tracker: trackerAccess(),
     user: { ...initialUser, timeZone: 'UTC', quests: [habit], longQuests: [] },
     saveHabit: vi.fn(), archiveQuest: vi.fn(), deleteQuest: vi.fn(), restoreQuest: vi.fn(),
   });

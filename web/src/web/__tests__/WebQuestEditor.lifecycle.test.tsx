@@ -38,7 +38,7 @@ const habit: Quest = {
 };
 
 function setup(quest: Quest = habit) {
-  store.useEiyu.mockReturnValue({ tracker: trackerAccess(),
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(), tracker: trackerAccess(),
     user: { ...initialUser, timeZone: 'UTC', quests: [quest], longQuests: [] },
     saveHabit: store.saveHabit,
     archiveQuest: store.archiveQuest,

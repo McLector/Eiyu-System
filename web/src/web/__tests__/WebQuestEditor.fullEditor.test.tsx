@@ -28,7 +28,7 @@ const legacyCustomReadOnly: Quest = { ...base, inputKind: 'custom', canWrite: fa
 
 function setup(quests: Quest[] = []) {
   mocks.saveHabit.mockReset().mockResolvedValue(undefined);
-  mocks.useEiyu.mockReturnValue({
+  mocks.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', quests, longQuests: [] }, backlog: [],
     saveHabit: mocks.saveHabit, archiveQuest: mocks.archiveQuest, restoreQuest: mocks.restoreQuest, deleteQuest: mocks.deleteQuest,
   });

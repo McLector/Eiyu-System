@@ -3,9 +3,10 @@ import Dialog from '../components/Dialog';
 import { useEditorGuard } from '../components/NavigationGuard';
 import {
   accountDateKey, DEFAULT_HABIT_DAYS, QUEST_GENRES, Quest, QuestGenre, QuestType, Stat, Difficulty, STATS, HabitInput,
-  formatError, normalizeNameBoundaries, validateQuestName,
+  formatError, normalizeNameBoundaries, validateQuestName, skillForHabit, skillNameProblem, skillSaveFields,
 } from '@eiyu/shared';
 import StatChip from '../components/StatChip';
+import Switch from '../components/Switch';
 import { useEiyu } from '../store/eiyu-store';
 import { announceArchive, getNotificationOwner } from '../components/ArchiveNotice';
 
@@ -25,7 +26,11 @@ const TITLES: Record<QuestType, string> = { habit: 'NEW DAILY QUEST', one_time: 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export default function WebQuestEditor({ editingQuest, initialType = 'habit', onClose }: Props) {
-  const { user, saveHabit, archiveQuest, restoreQuest, deleteQuest } = useEiyu();
+  const { user, saveHabit, archiveQuest, restoreQuest, deleteQuest, skills, skillsReady, skillsError, retrySkills } = useEiyu();
+  const existingSkill = skillForHabit(skills, editingQuest?.id);
+  const [skillOn, setSkillOn] = useState(existingSkill?.tracking ?? false);
+  const [skillName, setSkillName] = useState(existingSkill?.name ?? '');
+  const skillTouched = useRef(false);
   const [name, setName] = useState(editingQuest?.name ?? '');
   const [note, setNote] = useState(editingQuest?.description ?? '');
   const [easyVer, setEasyVer] = useState(editingQuest?.easyVersion ?? '');
@@ -49,7 +54,15 @@ export default function WebQuestEditor({ editingQuest, initialType = 'habit', on
   const lifecycleInFlight = useRef(false);
   const deleteTrigger = useRef<HTMLButtonElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
-  const snapshot = () => JSON.stringify({ name, note, easyVer, time, scheduledDate, targetCount, days, stat, difficulty, type, genre, noTime, noDate });
+  // The form can open before the skills are read. Until the person touches the switch, it follows what the server says.
+  useEffect(() => {
+    if (skillTouched.current || !skillsReady) return;
+    setSkillOn(existingSkill?.tracking ?? false);
+    setSkillName(existingSkill?.name ?? '');
+  }, [skillsReady, existingSkill?.tracking, existingSkill?.name]);
+  // Only a change from what the skill already is counts as an edit, so the late sync above never makes the form look dirty.
+  const skillChanged = skillOn !== (existingSkill?.tracking ?? false) || (skillOn && skillName.trim() !== (existingSkill?.name ?? ''));
+  const snapshot = () => JSON.stringify({ name, note, easyVer, time, scheduledDate, targetCount, days, stat, difficulty, type, genre, noTime, noDate, skillChanged });
   const initial = useRef(snapshot());
   const closeEditor = useEditorGuard(snapshot() !== initial.current, saving);
 
@@ -63,7 +76,11 @@ export default function WebQuestEditor({ editingQuest, initialType = 'habit', on
   // A stored name that is still unchanged is accepted as it is, except an empty one: an old nameless quest needs a real name.
   const nameProblem = editingQuest?.name === name && name.trim() !== '' ? null : validateQuestName(name);
   const nameError = nameTouched ? nameProblem : null;
-  const valid = !nameProblem && (type !== 'habit' || easyVer.trim().length > 0 || !!targetCount) && targetCountValid;
+  const isDaily = type === 'habit';
+  // A name typed earlier and then switched away from is not sent, so it must not block the save either.
+  const skillNameError = isDaily && skillOn ? skillNameProblem(skillName) : null;
+  const skillsLoading = !!editingQuest && !skillsReady;
+  const valid = !nameProblem && !skillNameError && (type !== 'habit' || easyVer.trim().length > 0 || !!targetCount) && targetCountValid;
   useEffect(() => { if (saveError) alertRef.current?.focus(); }, [saveError]);
   const showPenalty = type === 'habit' && !targetCount;
 
@@ -88,6 +105,7 @@ export default function WebQuestEditor({ editingQuest, initialType = 'habit', on
         targetCount: type === 'habit' && targetCount ? Number(targetCount) : null,
         genre: type === 'habit' ? null : genre,
         timeSet: timeSetValue,
+        ...skillSaveFields({ isDaily, editing: !!editingQuest, skillsReady, existing: existingSkill, on: skillOn, nameInput: skillName }),
       };
       await saveHabit({ mode: 'custom', values: input }, editingQuest?.id);
       closeEditor.committed(onClose);
@@ -232,6 +250,37 @@ export default function WebQuestEditor({ editingQuest, initialType = 'habit', on
             ))}
           </div>
         </div>
+
+        {isDaily && (
+          <div className="skill-field">
+            <div className="skill-row">
+              <div className="skill-row-text">
+                <div id="skill-switch-title" className="skill-row-title">Track as skill</div>
+                <p id="skill-switch-help" className="field-hint">
+                  {existingSkill?.tracking
+                    ? 'Earns XP on every completion, same as the attribute. Switch off to pause: it keeps its level.'
+                    : 'Earns XP on every completion, same as the attribute.'}
+                </p>
+              </div>
+              <Switch on={skillOn} labelledBy="skill-switch-title" describedBy="skill-switch-help" disabled={skillsLoading}
+                onToggle={() => { skillTouched.current = true; setSkillOn(on => !on); }} />
+            </div>
+            {skillsLoading && !skillsError && <p className="field-hint">Skills are still loading.</p>}
+            {skillsLoading && skillsError && (
+              <p className="field-hint">Could not load skills. <button type="button" className="skill-retry" onClick={() => void retrySkills()}>Retry</button></p>
+            )}
+            {skillOn && (
+              <div className="skill-name">
+                <div className="field-label-row">
+                  <label className="field-label" htmlFor="skill-name">Skill name</label>
+                  {skillNameError && <p id="skill-name-error" role="alert" aria-live="polite" className="phase4-error field-label-error">{skillNameError}</p>}
+                </div>
+                <input id="skill-name" className="field" aria-invalid={!!skillNameError} aria-describedby={skillNameError ? 'skill-name-error' : undefined}
+                  placeholder={name.trim() || 'Defaults to the quest name'} value={skillName} onChange={e => { skillTouched.current = true; setSkillName(e.target.value); }} />
+              </div>
+            )}
+          </div>
+        )}
 
         {saveError && !confirmDelete && <p role="alert" tabIndex={-1} ref={alertRef} className="phase4-error">{saveError}</p>}
 

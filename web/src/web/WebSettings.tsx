@@ -1,3 +1,4 @@
+import Switch from '../components/Switch';
 import { MoonIcon, SunIcon } from '../Icons';
 import { PALETTES, type Palette } from '../palette';
 
@@ -10,25 +11,6 @@ interface Props {
   onLogout: () => void;
   signOutError?: string | null;
   embedded?: boolean;
-}
-
-function Toggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <button aria-label="Dark mode" role="switch" aria-checked={on} onClick={onToggle} style={{
-      width: 44, height: 24, borderRadius: 12,
-      background: on ? 'var(--c-accent-strong)' : 'var(--c-track)',
-      border: `1.5px solid ${on ? 'var(--c-accent-border)' : 'var(--c-divider-flat)'}`,
-      position: 'relative', cursor: 'pointer', transition: 'background-color var(--dur-base) ease, border-color var(--dur-base) ease', flexShrink: 0,
-    }}>
-      <div style={{
-        width: 16, height: 16, borderRadius: '50%', position: 'absolute',
-        top: 2, left: 2, transform: `translateX(${on ? 20 : 0}px)`,
-        background: on ? 'var(--c-accent)' : 'var(--c-dim-flat)',
-        boxShadow: on ? '0 0 8px var(--c-accent)' : 'none',
-        transition: 'transform var(--dur-base) var(--ease-in-out), background-color var(--dur-base) ease',
-      }} />
-    </button>
-  );
 }
 
 function PaletteChoice({ palette, onChange }: { palette: Palette; onChange: (palette: Palette) => void }) {
@@ -76,7 +58,7 @@ export default function WebSettings({ darkMode, onToggleDark, palette, onPalette
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <SunIcon />
-            <Toggle on={darkMode} onToggle={onToggleDark} />
+            <Switch label="Dark mode" on={darkMode} onToggle={onToggleDark} />
             <MoonIcon />
           </div>
         }

@@ -22,7 +22,7 @@ const weekdayQuest: Quest = {
 
 function setup(quest?: Quest) {
   store.saveHabit.mockReset().mockResolvedValue(undefined);
-  store.useEiyu.mockReturnValue({ tracker: trackerAccess(),
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(), tracker: trackerAccess(),
     user: { ...initialUser, timeZone: 'UTC', quests: quest ? [quest] : [], longQuests: [] },
     saveHabit: store.saveHabit, archiveQuest: store.archiveQuest, restoreQuest: store.restoreQuest, deleteQuest: store.deleteQuest,
   });

@@ -20,7 +20,7 @@ const idea: Quest = {
 };
 
 function renderAt(path: string, state: { backlog?: Quest[]; backlogLoading?: boolean; quests?: Quest[] }) {
-  store.useEiyu.mockReturnValue({
+  store.useEiyu.mockReturnValue({ skills: [], skillsReady: true, skillsError: null, retrySkills: vi.fn(),
     user: { ...initialUser, timeZone: 'UTC', quests: state.quests ?? [], longQuests: [] },
     questsLoading: false, backlog: state.backlog ?? [], backlogLoading: state.backlogLoading ?? false,
     saveHabit: vi.fn(), archiveQuest: vi.fn(), restoreQuest: vi.fn(), deleteQuest: vi.fn(),
