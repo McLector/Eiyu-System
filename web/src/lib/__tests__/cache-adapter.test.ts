@@ -2,7 +2,7 @@
 import {beforeEach,expect,it,vi} from 'vitest';
 const root='eiyu:ai-suggestions';
 const scoped=`${root}:abcdefab-1234-4123-8123-abcdefabcdef:1`;
-const ordinary=['sb-synthetic-auth-token','REACT_QUERY_OFFLINE_CACHE','eiyu.widget.v1','eiyu.writeQueue.v1.synthetic',`${scoped}:extra`];
+const ordinary=['sb-synthetic-auth-token','REACT_QUERY_OFFLINE_CACHE','eiyu-query-cache','eiyu.widget.v1','eiyu.writeQueue.v1.synthetic',`${scoped}:extra`];
 beforeEach(()=>{vi.restoreAllMocks();vi.resetModules();localStorage.clear();for(const key of [root,scoped,...ordinary])localStorage.setItem(key,'synthetic-sentinel');});
 it('actual browser adapter retires known keys without values or ordinary storage loss',async()=>{
  const read=vi.spyOn(Storage.prototype,'getItem');

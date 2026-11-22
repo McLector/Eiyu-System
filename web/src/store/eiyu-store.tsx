@@ -1,4 +1,4 @@
-import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -61,6 +61,7 @@ import {
 
 import { stageNotice } from '@eiyu/shared';
 import { useSession } from './session-context';
+import { QUERY_CACHE_MAX_AGE, clearSavedQueryCache } from './query-persistence';
 import { isTrackerTargetGone, isUnansweredTrackerWrite } from '@eiyu/shared';
 import {
   readTrackerAccess, refreshTrackerAfterFailure, safeTrackerErrorKind, snapshotOf,
@@ -71,6 +72,8 @@ export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 60_000,
+      // At least the saved copy's maxAge (query-persistence): a query dropped from memory sooner is not saved either.
+      gcTime: QUERY_CACHE_MAX_AGE,
       retry: 1,
     },
   },
@@ -132,9 +135,11 @@ interface EiyuStore {
 const EiyuContext = createContext<EiyuStore | null>(null);
 
 export function EiyuProvider({ children }: { children: ReactNode }) {
-  const { session } = useSession();
+  const { session, loading: sessionLoading } = useSession();
   const userId = session?.user.id;
   const qc = useQueryClient();
+  const isRestoring = useIsRestoring();
+  const savedCopyChecked = useRef(false);
 
   const [questActionError, setQuestActionError] = useState<string | null>(null);
   const [retryingQuests, setRetryingQuests] = useState(false);
@@ -255,14 +260,24 @@ export function EiyuProvider({ children }: { children: ReactNode }) {
     creationIds.current.clear();
     attemptedDeletes.current.clear();
   }, [userId]);
+  // Sign-out and account-switch hygiene. No user while the session is still being checked means "not known yet", and the
+  // saved copy may still be on its way back from the browser, so nothing is judged until both have arrived. Then:
+  // no session removes everything, memory and the saved copy; a session removes any restored read that is not its own.
   useEffect(() => {
+    if (sessionLoading || isRestoring) return;
     const previousUserId = activeUserId.current;
     if (previousUserId && previousUserId !== userId) {
       qc.removeQueries({ predicate: query => query.queryKey.includes(previousUserId) });
     }
-    if (!userId) qc.removeQueries();
+    if (!userId) {
+      qc.removeQueries();
+      clearSavedQueryCache();
+    } else if (!savedCopyChecked.current) {
+      qc.removeQueries({ predicate: query => query.state.data !== undefined && !query.queryKey.includes(userId) });
+    }
+    savedCopyChecked.current = true;
     activeUserId.current = userId;
-  }, [qc, userId]);
+  }, [qc, userId, sessionLoading, isRestoring]);
 
   // A failed Backlog read is a board error too; otherwise it would look like an empty Backlog.
   const questsLoadError = retryingQuests
