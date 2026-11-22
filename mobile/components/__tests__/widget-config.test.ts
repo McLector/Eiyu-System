@@ -40,9 +40,9 @@ describe('home screen widget config', () => {
   });
 
   it('moved the app and runtime version together for the native font-scale change, so an older APK gets no update it cannot run', () => {
-    expect(appJson.expo.version).toBe('1.3.0');
-    expect(appJson.expo.runtimeVersion).toBe('1.3.0');
-    expect(pkg.version).toBe('1.3.0');
+    expect(appJson.expo.version).toBe('1.4.0');
+    expect(appJson.expo.runtimeVersion).toEqual({ policy: 'appVersion' });
+    expect(pkg.version).toBe(appJson.expo.version);
   });
 
   it('pins the library to the version the spike used', () => {

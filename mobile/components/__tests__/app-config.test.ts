@@ -7,7 +7,7 @@ interface ExpoConfig {
   owner: string;
   version: string;
   scheme: string;
-  runtimeVersion: string;
+  runtimeVersion: string | { policy: string };
   updates: unknown;
   extra: unknown;
   android: { package: string };
@@ -22,6 +22,17 @@ interface AppConfigModule {
 
 const appConfig = jest.requireActual('../../app.config.js') as AppConfigModule;
 const base = appJson.expo as unknown as ExpoConfig;
+
+describe('release 1.4.0', () => {
+  it('is version 1.4.0', () => {
+    expect(base.version).toBe('1.4.0');
+  });
+
+  it('ties the update runtime to the app version, so no literal can drift from it', () => {
+    expect(base.runtimeVersion).toEqual({ policy: 'appVersion' });
+    expect(typeof base.runtimeVersion).not.toBe('string');
+  });
+});
 
 const EXPECTED = {
   development: { package: 'com.mclector.eiyusystem.dev', scheme: 'eiyusystem-dev', name: 'Eiyu Dev', widgetLabel: 'Eiyu Dev: Today' },

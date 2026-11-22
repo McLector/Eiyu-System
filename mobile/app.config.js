@@ -10,7 +10,8 @@
  * production, so local runs and every tool that reads this config behave as before. A value it does not know throws,
  * so a typo can never quietly build the wrong app.
  *
- * Changing a package, a scheme or a native plugin is a native change: bump `runtimeVersion` in app.json and build again.
+ * `runtimeVersion` follows the app version (policy "appVersion"). Changing a package, a scheme or a native plugin is a
+ * native change: bump `version` in app.json (and package.json) and build again, so older builds never get the new JS.
  */
 const VARIANTS = {
   development: { name: 'Eiyu Dev', suffix: '.dev', scheme: 'eiyusystem-dev', widgetLabel: 'Eiyu Dev: Today' },
