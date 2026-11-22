@@ -6,8 +6,12 @@ import './lib/cache-adapter'
 import { SessionProvider } from './store/session-context'
 import { queryClient, EiyuProvider } from './store/eiyu-store'
 import { QUERY_CACHE_BUSTER, QUERY_CACHE_MAX_AGE, persister, shouldPersistQuery } from './store/query-persistence'
+import { installChunkErrorRecovery } from './lib/lazy-route'
 import App from './App'
 import './index.css'
+
+// A file that is gone after a deploy: one reload picks up the new version.
+installChunkErrorRecovery()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

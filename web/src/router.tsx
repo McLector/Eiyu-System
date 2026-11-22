@@ -7,13 +7,9 @@ import AuthPage from './pages/AuthPage';
 import PasswordRecoveryPage from './pages/PasswordRecoveryPage';
 import AuthCallbackPage from './pages/AuthCallbackPage';
 import BoardPage from './pages/BoardPage';
-import StatusPage from './pages/StatusPage';
-import WebLongQuests from './web/WebLongQuests';
 import SettingsPage from './pages/SettingsPage';
-import HistoryPage from './pages/HistoryPage';
-import QuestEditorPage from './pages/QuestEditorPage';
-import WebGym from './web/WebGym';
 import LegalPage from './pages/LegalPage';
+import { lazyPage } from './lib/lazy-route';
 
 export const routes: RouteObject[] = [
   { path: '/', element: <RootPage /> },
@@ -30,12 +26,13 @@ export const routes: RouteObject[] = [
         element: <ProtectedLayout />,
         children: [
           { path: '/board', element: <BoardPage /> },
-          { path: '/status', element: <StatusPage /> },
-          { path: '/longquests', element: <WebLongQuests /> },
-          { path: '/gym', element: <WebGym /> },
+          // Fetched on first visit: Status carries the charts library, which is a quarter of the app.
+          { path: '/status', ...lazyPage(() => import('./pages/StatusPage')) },
+          { path: '/longquests', ...lazyPage(() => import('./web/WebLongQuests')) },
+          { path: '/gym', ...lazyPage(() => import('./web/WebGym')) },
           { path: '/settings', element: <SettingsPage /> },
-          { path: '/history', element: <HistoryPage /> },
-          { path: '/quest-editor/:id?', element: <QuestEditorPage /> },
+          { path: '/history', ...lazyPage(() => import('./pages/HistoryPage')) },
+          { path: '/quest-editor/:id?', ...lazyPage(() => import('./pages/QuestEditorPage')) },
         ],
       },
     ],
