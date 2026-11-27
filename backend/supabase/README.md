@@ -473,6 +473,13 @@ latest compatible migration and the catalog state; it is not an instruction to
 re-run an old file over a newer definition. This query covers migrations 001–046
 alongside their source files and tests.
 
+Known expected-false markers on a database that has 054 and 055 applied: 018,
+028, 033, 035–039, 042 and 044. Migration 054 revoked client EXECUTE on the
+tracker write functions (writes now go through `apply_tracker_write`) and 055
+rewrote the reads, so those markers check the older definitions. That is not
+drift. Do not change the live database to turn them true; read the later
+migration instead.
+
 If the catalog shows an older function signature or body, do not drop or
 re-run an applied migration to force it into place. Compare the current
 definition with the newest compatible migration and prepare a new forward
